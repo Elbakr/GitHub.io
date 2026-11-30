@@ -63,7 +63,7 @@ input{font-family:inherit;font-size:1rem;width:100%;padding:.75rem .8rem;border-
       Aucune donn&eacute;e de travailleur, aucun salaire et aucun nom ne passe par cet &eacute;cran.</p>
     </div>
     <div class="pile" style="margin-top:1rem">
-      <button class="primaire" id="btn-google">Se connecter avec Google</button>
+      <div id="g-btn" style="display:flex;justify-content:center;min-height:44px"></div>
       <p class="doux" id="msg-google" hidden></p>
       <p class="doux" style="text-align:center;margin:.2rem 0">ou</p>
       <input id="courriel" type="email" inputmode="email" autocomplete="email"
@@ -76,6 +76,7 @@ input{font-family:inherit;font-size:1rem;width:100%;padding:.75rem .8rem;border-
   <div id="ecran-console" hidden></div>
   <p class="pied">build by Uxlab.ai</p>
 </div>
+<script src="https://accounts.google.com/gsi/client" async defer></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script>
 const API = "https://zqlcjcghekdfkwrimxqw.supabase.co/functions/v1/rh-console";
@@ -188,19 +189,38 @@ async function demarrer(){
   }
 }
 
-document.addEventListener("DOMContentLoaded", function(){
-  el("btn-google").onclick = async function(){
-    el("btn-google").disabled = true;
-    const r = await sb.auth.signInWithOAuth({ provider: "google",
-      options: { redirectTo: location.href.split("#")[0] } });
-    if (r && r.error) {
-      el("btn-google").disabled = false;
-      const m = el("msg-google");
-      m.hidden = false;
-      m.textContent = "Le bouton Google n'est pas encore active sur ce projet (" +
-        r.error.message + "). Utilisez le lien par courriel ci-dessous en attendant.";
+// Bouton Google par identite directe : pas de redirection, pas de secret cote serveur.
+// Le jeton signe par Google est echange contre une session Supabase, avec un nonce verifie.
+async function googlePret(){
+  const m = el("msg-google");
+  for (let i = 0; i < 40 && !(window.google && google.accounts && google.accounts.id); i++) {
+    await new Promise(function(r){ setTimeout(r, 150); });
+  }
+  if (!(window.google && google.accounts && google.accounts.id)) {
+    m.hidden = false; m.textContent = "Le bouton Google n'a pas pu se charger. Utilisez le lien par courriel.";
+    return;
+  }
+  const brut = (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()) + Date.now());
+  const somme = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(brut));
+  const hache = Array.from(new Uint8Array(somme))
+    .map(function(b){ return b.toString(16).padStart(2, "0"); }).join("");
+  google.accounts.id.initialize({
+    client_id: "928930592516-hj4bhrhv7ojccb7icca58d4amcd3nljs.apps.googleusercontent.com", nonce: hache, auto_select: false, cancel_on_tap_outside: true,
+    callback: async function(rep){
+      m.hidden = false; m.textContent = "Connexion en cours...";
+      const r = await sb.auth.signInWithIdToken({ provider: "google",
+        token: rep.credential, nonce: brut });
+      if (r && r.error) { m.textContent = "Connexion refusee : " + r.error.message; return; }
+      m.hidden = true; demarrer();
     }
-  };
+  });
+  google.accounts.id.renderButton(el("g-btn"),
+    { theme: "outline", size: "large", text: "signin_with", shape: "pill",
+      locale: "fr", width: 300 });
+}
+
+document.addEventListener("DOMContentLoaded", function(){
+  googlePret();
   el("btn-lien").onclick = async function(){
     const a = (el("courriel").value || "").trim();
     const m = el("msg-lien"); m.hidden = false;
