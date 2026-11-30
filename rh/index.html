@@ -123,7 +123,11 @@ function tuile(v, l, cl){
 
 function rendreConsole(j){
   const e = j.etat || {}, c = e.calibrage || {}, t = e.tests || {}, v = e.verrous || {};
-  let h = '<h2>Etat du moteur, lu a l\'instant</h2><div class="chiffres">';
+  let h = '<div class="carte acc"><b>Tester le module de bout en bout</b>' +
+    '<p class="doux">Une embauche fictive, du besoin a la fin du contrat, calculee par le vrai moteur. Rien n\'est enregistre ni envoye.</p>' +
+    '<p style="margin-top:.7rem"><a href="essai.html" style="display:flex;align-items:center;justify-content:center;min-height:44px;' +
+    'border-radius:6px;background:var(--accent);color:var(--fond);font-weight:600;text-decoration:none">Ouvrir le parcours de test</a></p></div>';
+  h += '<h2>Etat du moteur, lu a l\'instant</h2><div class="chiffres">';
   h += tuile(c.cotisation_onss_en_ecart, "ecarts ONSS",
              String(c.cotisation_onss_en_ecart) === "0" ? "ok" : "rge");
   h += tuile(c.cotisation_onss_exacte, "bulletins au centime", "ok");
