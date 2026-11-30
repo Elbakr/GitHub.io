@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Console RH — ELB-RH-2026-01</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+:root{--fond:#f7f8f7;--carte:#fff;--encre:#14201c;--doux:#55635d;--trait:#dde3e0;
+ --accent:#0e5c4a;--pale:#e4efeb;--bon:#176b3f;--att:#8a5a08;--grave:#9b2226;
+ --t:"IBM Plex Sans","Segoe UI",system-ui,sans-serif;--m:"IBM Plex Mono",monospace;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--fond:#0e1412;--carte:#161e1b;--encre:#e8efec;
+ --doux:#9aa8a2;--trait:#273331;--accent:#5fd0b0;--pale:#17302a;--bon:#55c98a;
+ --att:#dfa84a;--grave:#f07d80;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--fond);color:var(--encre);font-family:var(--t);
+ font-size:15px;line-height:1.55;-webkit-text-size-adjust:100%}
+.env{max-width:760px;margin:0 auto;padding:0 max(16px,env(safe-area-inset-left,0px))}
+.bandeau{background:var(--pale);border-bottom:1px solid var(--trait);
+ padding-block:calc(env(safe-area-inset-top,0px) + 1.6rem) 1.3rem}
+.oeil{font-size:.7rem;letter-spacing:.14em;text-transform:uppercase;color:var(--accent);
+ font-weight:600;margin:0 0 .5rem}
+h1{font-size:clamp(1.4rem,5.5vw,1.9rem);margin:0 0 .3rem;letter-spacing:-.02em;line-height:1.15}
+h2{font-size:1.05rem;margin:2.2rem 0 .7rem;padding-bottom:.4rem;border-bottom:1px solid var(--trait)}
+p{margin:.55rem 0}.doux{color:var(--doux)}
+.carte{background:var(--carte);border:1px solid var(--trait);border-radius:6px;
+ padding:.95rem 1rem;margin:.8rem 0}
+.carte.acc{border-left:3px solid var(--accent)}
+.carte.rge{border-left:3px solid var(--grave)}
+button{font-family:inherit;font-size:1rem;font-weight:600;cursor:pointer;border-radius:6px;
+ border:1px solid var(--trait);padding:.8rem 1rem;width:100%;background:var(--carte);color:var(--encre)}
+button.primaire{background:#111;color:#fff;border-color:#111}
+@media (prefers-color-scheme:dark){button.primaire{background:#fff;color:#111;border-color:#fff}}
+button:disabled{opacity:.5;cursor:default}
+input{font-family:inherit;font-size:1rem;width:100%;padding:.75rem .8rem;border-radius:6px;
+ border:1px solid var(--trait);background:var(--carte);color:var(--encre)}
+.pile{display:grid;gap:.6rem}
+.chiffres{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:.6rem;margin:.8rem 0}
+.tuile{background:var(--carte);border:1px solid var(--trait);border-radius:6px;padding:.7rem .8rem}
+.tuile .v{font-family:var(--m);font-size:1.35rem;font-weight:500;font-variant-numeric:tabular-nums}
+.tuile .l{font-size:.75rem;color:var(--doux);text-transform:uppercase;letter-spacing:.06em}
+.tuile.ok .v{color:var(--bon)}.tuile.rge .v{color:var(--grave)}.tuile.att .v{color:var(--att)}
+.brique{display:flex;gap:.7rem;align-items:flex-start;background:var(--carte);
+ border:1px solid var(--trait);border-radius:6px;padding:.7rem .8rem;min-width:0}
+.pastille{flex:0 0 auto;font-family:var(--m);font-size:.66rem;font-weight:500;padding:.2rem .4rem;
+ border-radius:3px;border:1px solid var(--trait);margin-top:.15rem;white-space:nowrap}
+.pastille.c{color:var(--bon);border-color:var(--bon)}
+.pastille.p{color:var(--att);border-color:var(--att)}
+.pastille.a{color:var(--grave);border-color:var(--grave)}
+.brique b{display:block;font-weight:600}.brique span{color:var(--doux);font-size:.88rem}
+.pied{margin:2.4rem 0 2.5rem;padding-top:.9rem;border-top:1px solid var(--trait);
+ color:var(--doux);font-size:.78rem}
+[hidden]{display:none!important}
+</style></head><body>
+<div class="bandeau"><div class="env">
+  <p class="oeil">R&eacute;f. ELB-RH-2026-01 &middot; acc&egrave;s r&eacute;serv&eacute;</p>
+  <h1>Console RH</h1>
+  <p class="doux" id="sous">Connexion requise.</p>
+</div></div>
+<div class="env">
+  <div id="ecran-connexion">
+    <div class="carte acc">
+      <p><b>N'importe qui peut se connecter. Personne ne voit rien avant approbation.</b></p>
+      <p class="doux">Karim approuve chaque personne nomm&eacute;ment, avec un r&ocirc;le.
+      Aucune donn&eacute;e de travailleur, aucun salaire et aucun nom ne passe par cet &eacute;cran.</p>
+    </div>
+    <div class="pile" style="margin-top:1rem">
+      <button class="primaire" id="btn-google">Se connecter avec Google</button>
+      <p class="doux" id="msg-google" hidden></p>
+      <p class="doux" style="text-align:center;margin:.2rem 0">ou</p>
+      <input id="courriel" type="email" inputmode="email" autocomplete="email"
+             placeholder="votre adresse de courriel">
+      <button id="btn-lien">Recevoir un lien de connexion</button>
+      <p class="doux" id="msg-lien" hidden></p>
+    </div>
+  </div>
+  <div id="ecran-attente" hidden></div>
+  <div id="ecran-console" hidden></div>
+  <p class="pied">build by Uxlab.ai</p>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+const API = "https://zqlcjcghekdfkwrimxqw.supabase.co/functions/v1/rh-console";
+const sb = supabase.createClient("https://zqlcjcghekdfkwrimxqw.supabase.co", "sb_publishable_Mvjp4CnMjIMrX8hHq0xXuQ_-9_cxYAy",
+  { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
+function el(i){ return document.getElementById(i); }
+function esc(s){ return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;"); }
+
+const BRIQUES = [
+ ["Avant l'embauche","Besoin et offre","c","Ouvrir un besoin (fonction, region, horaire, taches reellement demandees), le lister, en tirer une offre lisible sans compte."],
+ ["Avant l'embauche","Inscription et pre-questionnaire","c","Formulaire public par etapes : chaque question dit a quoi elle sert. Validation a la sortie du champ, pas apres l'envoi. Gratuit pour le candidat."],
+ ["Avant l'embauche","Metier, taches et refus","c","15 metiers decoupes en 83 taches. Le candidat voit les taches avant de cocher, dit ce qu'il aime moins et ce qu'il refuse : on ne le lui demandera pas."],
+ ["Avant l'embauche","Filtre intelligent et classement","c","Rapprochement besoin/candidats, classement par fonction, region, langues, date. Vecteurs semantiques, temps de trajet, isochrones. Le score classe, il n'elimine jamais."],
+ ["Avant l'embauche","Fiabilite des declarations","c","Repere les incoherences et les doublons deguises. Signale au RH, n'efface jamais seul, rien n'est detruit sans copie ni motif."],
+ ["Avant l'embauche","Parcours de candidature","p","Les 9 etapes sont codees, entretien virtuel et physique compris. Manque l'outillage : pas d'agenda, pas de visio, pas de grille d'evaluation, pas de compte rendu."],
+ ["Avant l'embauche","Messages au candidat","c","Met en file et trace. N'expedie rien : le verrou d'envois est ferme et Karim seul l'ouvre."],
+ ["Avant l'embauche","Aides a l'embauche","c","Detecte les aides auxquelles un profil ouvre droit et les chiffre sur la mission."],
+ ["Avant l'embauche","Formation du candidat","a","Rien. Aucune table, aucune fonction : ni catalogue, ni parcours, ni test, ni attestation."],
+ ["A l'embauche","Contrat et cout","c","Cout complet d'un contrat avant signature, et le brut qu'il faut pour un net voulu."],
+ ["A l'embauche","Dimona","c","16 types de travailleur, echeances legales, controle avant declaration. Aucune transmission : verrou ferme."],
+ ["A l'embauche","Contingent etudiant","c","650 h par an, reservees par la Dimona et non par les heures prestees. Verifie avant d'engager."],
+ ["A l'embauche","Documents et mentions obligatoires","c","Ce que la loi exige sur une fiche et dans un dossier, par pays, avec la couverture atteinte."],
+ ["Apres l'embauche","Paie mensuelle","c","Brut vers net et net vers brut : ONSS, bonus a l'emploi, cotisation speciale, precompte, cheques-repas, transport, velo, cout employeur. Calibre sur vos vraies fiches."],
+ ["Apres l'embauche","Fiche de paie et file d'attente","c","Produit la fiche, la met en file, trace la remise. N'envoie rien : verrou ferme."],
+ ["Apres l'embauche","Cout par employe et tableau de bord","c","Ce que chaque personne coute reellement, mois par mois, et ce que le mois pese pour la societe."],
+ ["Apres l'embauche","Secretariats sociaux","c","Compare le petit et le grand sur facture reelle : frais de gestion seuls, l'ONSS et le precompte ne font que transiter."],
+ ["Apres l'embauche","Detachement international","c","Conformite d'un detachement, pieces attendues, et un partage en lecture pour que le client du pays hote verifie lui-meme."],
+ ["Apres l'embauche","Titres de sejour et immigration","c","12 etats du dossier, de la detection au renouvellement. Signale les titres qui expirent avant qu'ils expirent."],
+ ["Apres l'embauche","Fin de contrat et rupture","c","Preavis, comparaison des modes de rupture, solde de tout compte, documents de fin. Decision, signature et recommande restent humains."],
+ ["Apres l'embauche","Mise a disposition entre societes","c","Pret de personnel entre les deux societes du groupe : demandes, pieces, travailleurs concernes."],
+ ["Apres l'embauche","Formation continue, evaluation, entretien annuel","a","Rien. Aucun plan de formation, aucune evaluation periodique, aucun entretien annuel, aucun suivi de competences."],
+ ["Gouvernance","Acces nominatif","c","Trois verrous en serie : cle nominative revocable, verrou d'acces global, membre approuve nommement avec un role."],
+ ["Gouvernance","Journal scelle et corbeille","c","Chaque geste est journalise en chaine scellee. Rien n'est efface sans motif ni sans copie restaurable."],
+ ["Gouvernance","Limites ecrites","c","Ce que le moteur ne sait pas faire est ecrit, date, et cite par les fonctions concernees."]
+];
+/*SUITE*/
+
+const PASTILLE = { c: ["c","construit"], p: ["p","partiel"], a: ["a","absent"] };
+
+function tuile(v, l, cl){
+  return '<div class="tuile ' + (cl || "") + '"><div class="v">' + esc(v) +
+         '</div><div class="l">' + esc(l) + '</div></div>';
+}
+
+function rendreConsole(j){
+  const e = j.etat || {}, c = e.calibrage || {}, t = e.tests || {}, v = e.verrous || {};
+  let h = '<h2>Etat du moteur, lu a l\'instant</h2><div class="chiffres">';
+  h += tuile(c.cotisation_onss_en_ecart, "ecarts ONSS",
+             String(c.cotisation_onss_en_ecart) === "0" ? "ok" : "rge");
+  h += tuile(c.cotisation_onss_exacte, "bulletins au centime", "ok");
+  h += tuile(e.bulletins, "bulletins charges");
+  h += tuile(e.parametres, "parametres sources");
+  h += tuile(t.utilisable ? "oui" : "non", "le moteur peut produire seul",
+             t.utilisable ? "ok" : "att");
+  h += tuile(e.limites_ouvertes, "limites ecrites", "att");
+  h += '</div>';
+  const bl = t.utilisable_bloque_par || [];
+  if (bl.length) {
+    h += '<div class="carte rge"><b>Ce qui bloque le feu vert</b><ul>';
+    for (const m of bl) h += '<li>' + esc(m) + '</li>';
+    h += '</ul></div>';
+  }
+  h += '<div class="carte acc"><b>Les trois verrous</b><p class="doux">Envois : ' +
+       esc((v.envois || {}).ouvert ? "OUVERT" : "ferme") + ' &middot; Acces aux donnees : ' +
+       esc((v.acces_donnees || {}).ouvert ? "OUVERT" : "ferme") + ' &middot; Inscriptions : ' +
+       esc((v.inscriptions || {}).ouvert ? "OUVERT" : "ferme") +
+       '. Karim seul les ouvre, a la main.</p></div>';
+
+  let phase = "";
+  for (const b of BRIQUES) {
+    if (b[0] !== phase) { phase = b[0]; h += '<h2>' + esc(phase) + '</h2>'; }
+    const p = PASTILLE[b[2]];
+    h += '<div class="brique" style="margin:.5rem 0"><span class="pastille ' + p[0] + '">' +
+         p[1] + '</span><div style="min-width:0"><b>' + esc(b[1]) + '</b><span>' +
+         esc(b[3]) + '</span></div></div>';
+  }
+  h += '<h2>Votre acces</h2><div class="carte"><p>' + esc(j.courriel) +
+       ' &middot; role ' + esc(j.role || "?") +
+       '</p><div class="pile" style="margin-top:.6rem"><button id="btn-sortir">Se deconnecter</button></div></div>';
+  el("ecran-console").innerHTML = h;
+  el("ecran-console").hidden = false;
+  el("sous").textContent = "Perimetre du module, 25 briques, etat verifie en direct.";
+  el("btn-sortir").onclick = async function(){ await sb.auth.signOut(); location.reload(); };
+}
+
+function rendreAttente(j){
+  el("ecran-attente").innerHTML = '<div class="carte rge"><b>Compte connecte, acces pas encore accorde</b>' +
+    '<p>' + esc(j.courriel) + '</p><p class="doux">' + esc(j.message) + '</p></div>' +
+    '<div class="pile"><button id="btn-sortir2">Se deconnecter</button></div>';
+  el("ecran-attente").hidden = false;
+  el("sous").textContent = "En attente d'approbation.";
+  el("btn-sortir2").onclick = async function(){ await sb.auth.signOut(); location.reload(); };
+}
+
+async function demarrer(){
+  const s = await sb.auth.getSession();
+  const session = s && s.data ? s.data.session : null;
+  if (!session) { el("ecran-connexion").hidden = false; return; }
+  el("ecran-connexion").hidden = true;
+  el("sous").textContent = "Chargement...";
+  try {
+    const r = await fetch(API + "?action=etat",
+      { headers: { Authorization: "Bearer " + session.access_token } });
+    const j = await r.json();
+    if (j.connecte && j.approuve) rendreConsole(j);
+    else if (j.connecte) rendreAttente(j);
+    else { el("ecran-connexion").hidden = false; el("sous").textContent = "Connexion requise."; }
+  } catch (err) {
+    el("sous").textContent = "La console n'a pas pu lire l'etat du moteur.";
+  }
+}
+
+document.addEventListener("DOMContentLoaded", function(){
+  el("btn-google").onclick = async function(){
+    el("btn-google").disabled = true;
+    const r = await sb.auth.signInWithOAuth({ provider: "google",
+      options: { redirectTo: location.href.split("#")[0] } });
+    if (r && r.error) {
+      el("btn-google").disabled = false;
+      const m = el("msg-google");
+      m.hidden = false;
+      m.textContent = "Le bouton Google n'est pas encore active sur ce projet (" +
+        r.error.message + "). Utilisez le lien par courriel ci-dessous en attendant.";
+    }
+  };
+  el("btn-lien").onclick = async function(){
+    const a = (el("courriel").value || "").trim();
+    const m = el("msg-lien"); m.hidden = false;
+    if (!a) { m.textContent = "Indiquez votre adresse."; return; }
+    el("btn-lien").disabled = true;
+    const r = await sb.auth.signInWithOtp({ email: a,
+      options: { emailRedirectTo: location.href.split("#")[0] } });
+    el("btn-lien").disabled = false;
+    m.textContent = (r && r.error) ? "Envoi refuse : " + r.error.message
+      : "Lien envoye a " + a + ". Ouvrez-le sur cet appareil.";
+  };
+  demarrer();
+  sb.auth.onAuthStateChange(function(ev){ if (ev === "SIGNED_IN") demarrer(); });
+});
+</script>
+</body></html>
