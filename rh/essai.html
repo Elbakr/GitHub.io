@@ -175,12 +175,46 @@ async function moteur(etape, p){
 const REGIME = { cdi: "employe", cdd: "employe", interim: "employe", etudiant: "etudiant", flexi: "flexi" };
 const REGIME_NOM = { employe: "employé", etudiant: "étudiant", flexi: "flexi-job" };
 
-// Taux horaires RELEVES SUR LES BULLETINS DU GROUPE, commission paritaire 201,
-// et non inventes : employe 12,1327 €/h sur 9 bulletins (12,1327 a 12,1701),
-// etudiant 11,16 €/h sur 2 bulletins. Aucun bulletin flexi-job dans la base :
-// on y reprend le taux etudiant, a corriger au bareme. Tous modifiables a l'ecran.
+// BAREME LEGAL, source officielle salairesminimums.be (SPF Emploi), commission
+// paritaire 201 commerce de detail independant, EN VIGUEUR AU 01/11/2026 apres
+// indexation de +2 % : groupe 1.1 personnel de vente, moins de 20 travailleurs,
+// categorie 1, experience 0 = 2 078,57 €/mois. Temps plein CP 201 = 38 h/semaine
+// (source Synova). L'horaire n'est pas publie : il se deduit par la conversion
+// belge usuelle mensuel x 3 / (13 x heures par semaine), soit 2 078,57 / 164,67.
+// A confirmer au secretariat social avant tout engagement reel.
+const BAREME = { mensuel: 2078.57, heures_tp: 38, date: "01/11/2026",
+  libelle: "CP 201, vente, moins de 20 travailleurs, catégorie 1, expérience 0" };
+function bareme_horaire(heuresTp){ const h = heuresTp || BAREME.heures_tp;
+  return Math.round(BAREME.mensuel * 3 / (13 * h) * 100) / 100; }
+// Degressivite etudiante publiee par le secteur : 96 % a 20 ans, 92 % a 19,
+// 88 % a 18, 84 % a 17, 80 % a 16 ans et moins ; plein bareme des 21 ans.
+const DEGRESSIF = { 20: 0.96, 19: 0.92, 18: 0.88, 17: 0.84 };
+function ageAu(naissance, le){
+  if (!naissance) return null;
+  const n = dateDe(naissance), d = le ? dateDe(le) : new Date();
+  let a = d.getFullYear() - n.getFullYear();
+  const m = d.getMonth() - n.getMonth();
+  if (m < 0 || (m === 0 && d.getDate() < n.getDate())) a--;
+  return a;
+}
+// Le taux par defaut est le bareme, module par l'age pour un etudiant.
+function tauxBareme(regime, naissance, le, heuresTp){
+  const base = bareme_horaire(heuresTp);
+  if (regime !== "etudiant") return base;
+  const a = ageAu(naissance, le);
+  if (a == null || a >= 21) return base;
+  const f = a <= 16 ? 0.80 : (DEGRESSIF[a] || 1);
+  return Math.round(base * f * 100) / 100;
+}
+// Ce qui a reellement ete paye, pour comparaison : releve sur socle.bulletins_paie.
 const TAUX_OBSERVE = { employe: 12.13, etudiant: 11.16, flexi: 11.16 };
-const TAUX_SOURCE = "Relevés sur vos propres bulletins, commission paritaire 201 : employé 12,13 €/h (9 bulletins, de 12,1327 à 12,1701), étudiant 11,16 €/h (2 bulletins). Aucun bulletin flexi-job dans la base : le taux étudiant y est repris par défaut, à corriger au barème.";
+const TAUX_SOURCE = "Barème légal CP 201 en vigueur au 01/11/2026 (indexation +2 %), source officielle salairesminimums.be : " +
+  BAREME.libelle + " = " + BAREME.mensuel.toFixed(2).replace(".", ",") + " €/mois, soit " +
+  bareme_horaire().toFixed(2).replace(".", ",") + " €/h sur une semaine de " + BAREME.heures_tp +
+  " h (conversion mensuel × 3 ÷ 13 ÷ heures hebdomadaires ; le taux horaire n'est pas publié comme tel). " +
+  "Avant cette indexation le minimum était de 12,38 €/h. Vos propres bulletins portent 12,13 €/h en employé (9 bulletins) " +
+  "et 11,16 €/h en étudiant (2 bulletins), barèmes antérieurs. Étudiant : plein barème dès 21 ans, sinon 96 % à 20 ans, " +
+  "92 % à 19, 88 % à 18, 84 % à 17, 80 % à 16 ans et moins. À confirmer au secrétariat social avant un engagement réel.";
 // Cout de gestion d'UN bulletin, releve sur les factures du secretariat social
 // (HR Consult, AMD MEGASTORE, 2026) : 42,83 € HT en mars et avril, 40,15 € en mai,
 // 36,71 € en juin et juillet, sur 68 bulletins. TVA 21 % en plus, deductible.
@@ -248,7 +282,7 @@ function exemple(cle){
   if (p.jour) { v.debut = prochainSamedi(); v.date_paie = v.debut;
     // Un jour sur les jours du mois : c'est cette part qui commande le bonus a l'emploi.
     v.couverture = String(Math.round(100 / joursDuMois(v.debut) * 100) / 100);
-    v.taux = String(TAUX_OBSERVE[REGIME[v.contrat] || "employe"] || TAUX_OBSERVE.employe); }
+    v.taux = String(tauxBareme(REGIME[v.contrat] || "employe", v.naissance, v.debut, num(v.heures_temps_plein))); }
   else { v.debut = dansJours(7); v.date_paie = finDuMois(); }
   return v;
 }
@@ -587,7 +621,10 @@ function champsJour(){
   return inp("debut","Jour de la mission","date") +
     inp("heure_debut","Heure de début","time") + inp("heure_fin","Heure de fin","time") +
     inp("pause","Pause non payée (minutes)","number","numeric") +
-    inp("taux","Taux horaire brut (€/h) — barème relevé sur vos bulletins, modifiable","text","decimal") +
+    inp("taux","Taux horaire brut (€/h) — barème légal CP 201 au " + BAREME.date + " par défaut (" +
+      bareme_horaire(num(V.heures_temps_plein)).toFixed(2).replace(".", ",") + " €/h" +
+      (regimeCourant() === "etudiant" && ageAu(V.naissance, V.debut) != null && ageAu(V.naissance, V.debut) < 21
+        ? ", dégressivité étudiante appliquée" : "") + "), modifiable","text","decimal") +
     inp("heures_temps_plein","Heures par semaine d'un temps plein dans l'entreprise","number","numeric") +
     inp("couverture","Couverture du mois en % — 1 jour sur " + joursDuMois(V.debut) + " (régime employé seulement : commande le bonus à l'emploi)","text","decimal") +
     inp("cout_bulletin","Coût de gestion d'un bulletin de paie (€ HT)","text","decimal") +
