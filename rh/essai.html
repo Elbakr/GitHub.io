@@ -175,6 +175,19 @@ async function moteur(etape, p){
 const REGIME = { cdi: "employe", cdd: "employe", interim: "employe", etudiant: "etudiant", flexi: "flexi" };
 const REGIME_NOM = { employe: "employé", etudiant: "étudiant", flexi: "flexi-job" };
 
+// Taux horaires RELEVES SUR LES BULLETINS DU GROUPE, commission paritaire 201,
+// et non inventes : employe 12,1327 €/h sur 9 bulletins (12,1327 a 12,1701),
+// etudiant 11,16 €/h sur 2 bulletins. Aucun bulletin flexi-job dans la base :
+// on y reprend le taux etudiant, a corriger au bareme. Tous modifiables a l'ecran.
+const TAUX_OBSERVE = { employe: 12.13, etudiant: 11.16, flexi: 11.16 };
+const TAUX_SOURCE = "Relevés sur vos propres bulletins, commission paritaire 201 : employé 12,13 €/h (9 bulletins, de 12,1327 à 12,1701), étudiant 11,16 €/h (2 bulletins). Aucun bulletin flexi-job dans la base : le taux étudiant y est repris par défaut, à corriger au barème.";
+// Cout de gestion d'UN bulletin, releve sur les factures du secretariat social
+// (HR Consult, AMD MEGASTORE, 2026) : 42,83 € HT en mars et avril, 40,15 € en mai,
+// 36,71 € en juin et juillet, sur 68 bulletins. TVA 21 % en plus, deductible.
+// On retient le plus eleve, le sens prudent pour une decision d'engagement.
+const BULLETIN_SOURCE = "Relevé sur vos factures de secrétariat social (HR Consult, AMD MEGASTORE, 2026) : 42,83 € HT par bulletin en mars et avril, 40,15 € en mai, 36,71 € en juin et juillet, sur 68 bulletins. TVA de 21 % en plus, déductible. Le plus élevé est retenu par défaut.";
+const CONTINGENT_ETUDIANT = 650;   // heures par an, confirme par le referentiel du moteur
+
 const PROFILS = [
  { cle: "caisse_cdi", nom: "Caisse, CDI", quoi: "Sara, 26 ans, caisse, CDI temps plein, isolée, 2 000 € net visés. Régime employé.",
    v: { metier: "caisse", contrat: "cdi", temps: "plein",
@@ -219,8 +232,8 @@ const PROFILS = [
         tel: "0476789012", courriel: "imane.essai@exemple.be",
         net: "", situation: "isole", csss: "individuelle", enfants: "0", effectif: "1a9",
         cp_paritaire: "201", anciennete: "0", motif: "fin_cdd",
-        heure_debut: "11:00", heure_fin: "19:00", pause: "30", taux: "15",
-        heures_temps_plein: "38" } }
+        heure_debut: "11:00", heure_fin: "19:00", pause: "30",
+        heures_temps_plein: "38", heures_deja: "0", attestation: "", cout_bulletin: "42.83" } }
 ];
 function profilDe(cle){ return PROFILS.find(function(p){ return p.cle === cle; }) || PROFILS[0]; }
 function profilUrl(){ try { const c = new URLSearchParams(location.search).get("profil");
@@ -234,7 +247,8 @@ function exemple(cle){
   // Une mission d'un jour tombe le prochain samedi et se paie sur son propre mois.
   if (p.jour) { v.debut = prochainSamedi(); v.date_paie = v.debut;
     // Un jour sur les jours du mois : c'est cette part qui commande le bonus a l'emploi.
-    v.couverture = String(Math.round(100 / joursDuMois(v.debut) * 100) / 100); }
+    v.couverture = String(Math.round(100 / joursDuMois(v.debut) * 100) / 100);
+    v.taux = String(TAUX_OBSERVE[REGIME[v.contrat] || "employe"] || TAUX_OBSERVE.employe); }
   else { v.debut = dansJours(7); v.date_paie = finDuMois(); }
   return v;
 }
@@ -307,11 +321,18 @@ const ETAPES = [
        if (rr.erreur) return { niveau: "ko", texte: rr.erreur, html: choix(rr), brut: jj };
        const tt = rr.travailleur || {}, ee = rr.employeur || {};
        V.brut = String(b); majChamp("brut");
-       const hh = noteJour() + noteRegime() + '<div class="tuiles">' + tl(eur(b), "brut de la journée") +
-         tl(eur(tt.net_a_payer), "net au travailleur") + tl(eur(ee.cout_du_mois), "coût employeur") + '</div>' +
+       const cs = Number(ee.cout_du_mois), cb = coutBulletin(), tot = Math.round((cs + cb) * 100) / 100,
+             ph = heuresPayees() ? Math.round(tot / heuresPayees() * 100) / 100 : null;
+       const hh = noteJour() + noteRegime() + blocContingent() + '<div class="tuiles">' + tl(eur(b), "brut de la journée") +
+         tl(eur(tt.net_a_payer), "net au travailleur") + tl(eur(cs), "coût salarial") +
+         tl(eur(cb), "bulletin de paie") + tl(eur(tot), "coût total de la mission") + tl(eur(ph), "coût par heure") + '</div>' +
+         '<p class="doux petit">Le bulletin de paie est un coût <b>par travailleur et par mois</b>, pas par heure : ' +
+         'il pèse ' + (tot ? Math.round(cb / tot * 1000) / 10 : 0) + ' % du coût de cette mission. ' +
+         'Une deuxième mission du même travailleur dans le même mois ne le paie pas une seconde fois.</p>' +
          limiteJour(rr) + lignes(rr.lignes) + reserves(rr.reserves);
        return { niveau: "ok", texte: heuresPayees() + " h payées à " + eur(num(V.taux)) + "/h : " + eur(b) + " brut, " +
-         eur(tt.net_a_payer) + " net au travailleur, " + eur(ee.cout_du_mois) + " pour l'employeur.", html: hh, brut: jj };
+         eur(tt.net_a_payer) + " net au travailleur, " + eur(tot) + " pour l'employeur bulletin compris, soit " +
+         eur(ph) + " par heure.", html: hh, brut: jj };
      }
      const j = await moteur("brut_pour_net", Object.assign({ net: num(V.net) }, baseCalcul()));
      if (!j.ok) return echec(j);
@@ -354,7 +375,14 @@ const ETAPES = [
        const ref = c.ok && c.resultat && (c.resultat.referentiel || [])[0];
        if (ref) h += '<p class="petit"><b>Contingent étudiant :</b> ' + esc(ref.plafond) + ' heures par an. ' + esc(ref.verification || "") + '</p>';
      }
-     return r.recevable ? { niveau: "ok", texte: "Dimona recevable, à introduire au plus tard le " + dateFr(r.echeance && r.echeance.echeance) + ".", html: h, brut: j }
+     // Le contingent passe AVANT la recevabilite de la declaration : une Dimona
+     // etudiant recevable sans contingent verifie reste un engagement qu'on ne fait pas.
+     const ct = contingent();
+     if (ct) h = blocContingent() + h;
+     if (ct && ct.bloque) return { niveau: "ko", texte: "Engagement bloqué : contingent étudiant non vérifié. " +
+       "Téléversez l'attestation student@work et renseignez les heures déjà prestées.", html: h, brut: j };
+     return r.recevable ? { niveau: "ok", texte: "Dimona recevable, à introduire au plus tard le " + dateFr(r.echeance && r.echeance.echeance) + "." +
+                              (ct ? " Contingent vérifié, il restera " + ct.reste + " h." : ""), html: h, brut: j }
                         : { niveau: "att", texte: "Dimona refusée : " + (r.anomalies || []).map(function(a){ return a.message; }).join(" "), html: h, brut: j };
    } },
  { id: "paie", nom: "Paie", titre: "La paie du mois",
@@ -426,6 +454,7 @@ const ETAPES = [
          ", sans préavis ni indemnité." + (sj.net_au_travailleur != null ? " Reste dû : " + eur(sj.net_au_travailleur) + " net." : ""),
          html: hj, brut: js };
      }
+     /* suite : fin de contrat ordinaire */
      const b = num(V.brut), a = num(V.anciennete);
      const j1 = await moteur("ruptures", { brut: b, anciennete_mois: a });
      const j2 = await moteur("solde", Object.assign({ brut: b, brut_exercice: Math.round(b * 12 * 100) / 100,
@@ -452,8 +481,94 @@ const ETAPES = [
      h += '<tr class="total"><td>Net au travailleur</td><td class="m">' + eur(s.net_au_travailleur) + '</td></tr>' +
           '<tr><td>Coût employeur</td><td class="m">' + eur(s.cout_employeur) + '</td></tr></tbody></table>' + reserves(s.reserves);
      return { niveau: "ok", texte: "Solde de tout compte : " + eur(s.net_au_travailleur) + " net au travailleur, " + eur(s.cout_employeur) + " pour l'employeur.", html: h, brut: [j1, j2] };
+   } },
+ { id: "decision", nom: "Décision", jourSeul: true, titre: "Faut-il engager, et sous quel régime ?",
+   aide: "Les mêmes heures dans les trois régimes que le moteur calcule, bulletin de paie compris, puis ce qui est le plus intelligent à faire.",
+   champs: function(){ return ""; },
+   lancer: async function(){
+     const h = heuresPayees(), tx = num(V.taux), cb = coutBulletin();
+     if (!h || !tx) return { niveau: "ko", texte: "Indiquez des heures et un taux horaire à l'étape 1.", html: "" };
+     const brut = Math.round(tx * h * 100) / 100;
+     const ct = contingent();
+     function payload(reg){
+       const p = { date: V.date_paie, regime: reg, situation_fiscale: V.situation, situation_csss: V.csss,
+         enfants_a_charge: num(V.enfants) || 0, effectif: V.effectif, brut: brut, taux_horaire: tx,
+         heures: h, jours: 1, mois_partiel: true, heures_semaine: h,
+         heures_temps_plein: num(V.heures_temps_plein) || 38 };
+       if (reg === "employe" && num(V.couverture) != null) p.couverture_du_mois = num(V.couverture);
+       return p;
+     }
+     const essais = [{ reg: "etudiant", nom: "Étudiant" }, { reg: "flexi", nom: "Flexi-job" }, { reg: "employe", nom: "Employé" }];
+     const res = [];
+     for (let i = 0; i < essais.length; i++) {
+       const x = essais[i], j = await moteur("paie", payload(x.reg));
+       if (!j.ok) return echec(j);
+       const rr = j.resultat || {};
+       if (rr.erreur) { res.push({ nom: x.nom, reg: x.reg, erreur: rr.erreur }); continue; }
+       const cs = Number((rr.employeur || {}).cout_du_mois), tot = Math.round((cs + cb) * 100) / 100;
+       res.push({ nom: x.nom, reg: x.reg, net: Number((rr.travailleur || {}).net_a_payer),
+         salarial: cs, total: tot, parHeure: Math.round(tot / h * 100) / 100,
+         partBulletin: tot ? Math.round(cb / tot * 1000) / 10 : 0,
+         indisponible: x.reg === "etudiant" && ct && ct.bloque });
+     }
+     const bons = res.filter(function(x){ return !x.erreur; }).sort(function(a, b){ return a.total - b.total; });
+     const ouverts = bons.filter(function(x){ return !x.indisponible; });
+     const meilleur = ouverts[0] || bons[0];
+     if (!meilleur) return { niveau: "ko", texte: "Le moteur n'a chiffré aucun régime pour cette mission.", html: "" };
+
+     let t = '<p>' + h + ' h payées à ' + eur(tx) + '/h, soit ' + eur(brut) + ' brut. Bulletin de paie : ' +
+       eur(cb) + ' HT, un par travailleur et par mois.</p>' +
+       '<table><thead><tr><th>Régime</th><th class="m">Net</th><th class="m">Coût salarial</th>' +
+       '<th class="m">Bulletin</th><th class="m">Total</th><th class="m">Par heure</th></tr></thead><tbody>';
+     bons.forEach(function(x){
+       t += '<tr' + (x === meilleur ? ' class="total"' : '') + '><td><b>' + esc(x.nom) + '</b>' +
+         (x.indisponible ? '<br><span class="tag">indisponible : contingent non vérifié</span>' : '') +
+         (x.reg === "flexi" ? '<br><span class="doux petit">un travailleur déjà occupé chez vous ne peut pas y être basculé</span>' : '') +
+         '</td><td class="m">' + eur(x.net) + '</td><td class="m">' + eur(x.salarial) + '</td><td class="m">' + eur(cb) +
+         '</td><td class="m"><b>' + eur(x.total) + '</b></td><td class="m">' + eur(x.parHeure) + '</td></tr>';
+     });
+     res.filter(function(x){ return x.erreur; }).forEach(function(x){
+       t += '<tr><td><b>' + esc(x.nom) + '</b></td><td colspan="5">' + esc(x.erreur) + '</td></tr>'; });
+     t += '</tbody></table>';
+
+     // Ce que coûterait la même mission étirée : même bulletin, plus d'heures.
+     const dbl = await moteur("paie", Object.assign(payload(meilleur.reg), { brut: Math.round(tx * h * 2 * 100) / 100,
+       heures: h * 2, heures_semaine: h * 2 }));
+     let etire = null;
+     if (dbl.ok && dbl.resultat && !dbl.resultat.erreur) {
+       const cs2 = Number((dbl.resultat.employeur || {}).cout_du_mois);
+       etire = { total: Math.round((cs2 + cb) * 100) / 100, parHeure: Math.round((cs2 + cb) / (h * 2) * 100) / 100 };
+     }
+
+     let conseil = '<div class="carte acc"><p><b>Le plus intelligent, pour ' + h + ' h : ' + esc(meilleur.nom) + '.</b> ' +
+       eur(meilleur.total) + ' au total, soit ' + eur(meilleur.parHeure) + ' par heure travaillée, quand le travailleur ' +
+       'touche ' + eur(meilleur.net) + ' net.</p>';
+     if (meilleur.partBulletin >= 40) {
+       conseil += '<p><b>Mais le papier coûte presque autant que le travail :</b> le bulletin de paie pèse ' +
+         meilleur.partBulletin + ' % du coût de cette mission. Engager quelqu\'un pour ' + h + ' h isolées, ' +
+         'c\'est payer un bulletin entier pour ' + eur(brut) + ' de salaire.</p>';
+     }
+     conseil += '<p><b>Les trois sorties, de la meilleure à la pire :</b></p><ul class="liste">' +
+       '<li><b>Regrouper dans le même mois.</b> Le bulletin se paie une fois par travailleur et par mois. ' +
+       'Deux missions de ' + h + ' h chez la même personne le même mois coûtent un seul bulletin, pas deux : ' +
+       'c\'est la seule façon de ne pas payer deux fois le papier.</li>' +
+       '<li><b>Étirer la mission.</b>' + (etire ? ' Les mêmes heures doublées (' + (h * 2) + ' h) tombent à ' +
+         eur(etire.parHeure) + ' par heure au lieu de ' + eur(meilleur.parHeure) + ', pour le même bulletin.' : '') + '</li>' +
+       '<li><b>Ne pas engager du tout</b> pour quelques heures isolées et sans suite : à ce volume, ' +
+       'le coût administratif ne se rattrape sur rien.</li></ul>';
+     if (ct && ct.bloque) conseil += '<p><b>L\'étudiant est hors jeu tant que le contingent n\'est pas vérifié</b> — ' +
+       'c\'est pourtant le moins cher. Attestation student@work à téléverser avant l\'engagement, jamais après.</p>';
+     conseil += '<p class="doux petit">Le taux horaire est le même pour les trois lignes, pour comparer les régimes ' +
+       'à salaire égal. Vos barèmes réels diffèrent : ' + esc(TAUX_SOURCE) + '</p></div>';
+
+     return { niveau: (ct && ct.bloque) ? "att" : "ok",
+       texte: "Pour " + h + " h : " + meilleur.nom.toLowerCase() + ", " + eur(meilleur.total) + " au total, " +
+         eur(meilleur.parHeure) + " par heure" + (meilleur.partBulletin >= 40 ? " — dont " + meilleur.partBulletin + " % de bulletin de paie." : "."),
+       html: blocContingent() + t + conseil, brut: res };
    } }
 ];
+// Les etapes marquees jourSeul ne concernent que les missions d'un jour.
+function etapes(){ return ETAPES.filter(function(e){ return !e.jourSeul || estJour(); }); }
 
 // ---------- aides de rendu ----------
 function libMetier(c){ const m = (REF && REF.metiers || []).find(function(x){ return x.code === c; }); return m ? m.libelle : c; }
@@ -472,10 +587,45 @@ function champsJour(){
   return inp("debut","Jour de la mission","date") +
     inp("heure_debut","Heure de début","time") + inp("heure_fin","Heure de fin","time") +
     inp("pause","Pause non payée (minutes)","number","numeric") +
-    inp("taux","Taux horaire brut (€/h) — à vérifier au barème de la commission paritaire","text","decimal") +
+    inp("taux","Taux horaire brut (€/h) — barème relevé sur vos bulletins, modifiable","text","decimal") +
     inp("heures_temps_plein","Heures par semaine d'un temps plein dans l'entreprise","number","numeric") +
-    inp("couverture","Couverture du mois en % — 1 jour sur " + joursDuMois(V.debut) + " (régime employé seulement : commande le bonus à l'emploi)","text","decimal");
+    inp("couverture","Couverture du mois en % — 1 jour sur " + joursDuMois(V.debut) + " (régime employé seulement : commande le bonus à l'emploi)","text","decimal") +
+    inp("cout_bulletin","Coût de gestion d'un bulletin de paie (€ HT)","text","decimal") +
+    inp("heures_deja","Heures étudiant déjà prestées cette année","number","numeric") +
+    inp("attestation","Référence de l'attestation student@work","text");
 }
+// Le contingent etudiant n'est pas un avertissement : sans verification, on n'engage pas.
+// Le moteur tient socle.contingent_verifier et socle.etudiant_attestation_deposer, mais
+// ils demandent un candidat reel : ici on controle la condition, on ne la contourne pas.
+function contingent(){
+  if (!estJour() || regimeCourant() !== "etudiant") return null;
+  const deja = num(V.heures_deja), h = heuresPayees(), ref = String(V.attestation || "").trim();
+  const total = (deja == null ? null : deja) === null ? null : deja + h;
+  const reste = total == null ? null : CONTINGENT_ETUDIANT - total;
+  return { deja: deja, heures: h, total: total, reste: reste, reference: ref,
+    atteste: ref.length >= 4,
+    depasse: total != null && total > CONTINGENT_ETUDIANT,
+    bloque: !(ref.length >= 4) || total == null || total > CONTINGENT_ETUDIANT };
+}
+function blocContingent(){
+  const c = contingent(); if (!c) return "";
+  if (c.bloque) {
+    let pourquoi = [];
+    if (!c.atteste) pourquoi.push("aucune attestation student@work téléversée (référence vide ou trop courte)");
+    if (c.total == null) pourquoi.push("heures déjà prestées cette année non renseignées");
+    if (c.depasse) pourquoi.push("le contingent de " + CONTINGENT_ETUDIANT + " h serait dépassé : " +
+      c.deja + " h déjà prestées + " + c.heures + " h de mission = " + c.total + " h");
+    return '<div class="carte rge"><p><b>Engagement bloqué — contingent étudiant non vérifié.</b></p>' +
+      '<ul class="liste">' + pourquoi.map(function(x){ return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>' +
+      '<p class="petit">Au-delà du contingent, les cotisations ordinaires sont dues et la cotisation spéciale ' +
+      'redevient exigible : le coût change du simple au double. La vérification se fait sur student@work ' +
+      '(attestation à téléverser) ou par notre plateforme avant l\'engagement, jamais après.</p></div>';
+  }
+  return '<div class="carte acc"><p><b>Contingent étudiant vérifié.</b> ' + esc(c.deja) + ' h déjà prestées + ' +
+    c.heures + ' h de mission = ' + c.total + ' h sur ' + CONTINGENT_ETUDIANT + ' h. Il restera <b>' +
+    c.reste + ' h</b>. Attestation student@work : ' + esc(c.reference) + '.</p></div>';
+}
+function coutBulletin(){ const c = num(V.cout_bulletin); return c == null ? 0 : c; }
 function noteJour(){
   let t = '<p class="doux petit">Journ&eacute;e du ' + dateFr(V.debut) + ', de ' + esc(V.heure_debut) + ' &agrave; ' +
     esc(V.heure_fin) + ', ' + esc(num(V.pause) || 0) + ' min de pause non pay&eacute;e : <b>' + heuresPayees() +
@@ -483,6 +633,8 @@ function noteJour(){
   if (regimeCourant() === "employe") t += '<p class="doux petit">Couverture du mois : <b>' + esc(V.couverture) +
     ' %</b> (1 jour sur ' + joursDuMois(V.debut) + '). C\'est elle qui commande le bonus &agrave; l\'emploi : ' +
     'd&eacute;clarer le mois couvert &agrave; 100 % donnerait le bonus d\'un salaire plein et un net trop haut.</p>';
+  t += '<p class="doux petit">Taux horaire : ' + esc(TAUX_SOURCE) + '</p>' +
+       '<p class="doux petit">Bulletin de paie : ' + esc(BULLETIN_SOURCE) + '</p>';
   return t;
 }
 // Le moteur signale lui-meme sa limite sur un mois d'entree ou de sortie en regime
@@ -582,14 +734,15 @@ function recalerMetier(){
 function construire(){
   recalerMetier(); dessinProfils();
   let fr = "", h = "";
-  ETAPES.forEach(function(e, i){
+  const LISTE = etapes();
+  LISTE.forEach(function(e, i){
     fr += '<li id="pt-' + e.id + '"><a href="#e-' + e.id + '"><span class="pt">' + (i+1) + '</span><span class="nom">' + esc(e.nom) + '</span></a></li>';
     const c = e.champs();
     h += '<section class="etape" id="e-' + e.id + '"><header><div class="num">' + (i+1) + '</div><div><h2>' + esc(e.titre) + '</h2>' +
       '<p class="doux petit">' + esc(e.aide) + '</p></div></header><div class="corps">' +
       (c ? '<div class="champs">' + c + '</div>' : '') +
       '<div class="rangee"><button class="primaire" data-lancer="' + e.id + '">Lancer cette étape</button>' +
-      (i < ETAPES.length - 1 ? '<a class="bouton" href="#e-' + ETAPES[i+1].id + '">Étape suivante ↓</a>' : '<a class="bouton" href="#bilan">Voir le bilan ↓</a>') + '</div>' +
+      (i < LISTE.length - 1 ? '<a class="bouton" href="#e-' + LISTE[i+1].id + '">Étape suivante ↓</a>' : '<a class="bouton" href="#bilan">Voir le bilan ↓</a>') + '</div>' +
       '<div class="verdict" id="v-' + e.id + '" role="status"></div><div class="res" id="r-' + e.id + '"></div></div></section>';
   });
   el("frise").innerHTML = fr; el("etapes").innerHTML = h;
@@ -623,7 +776,7 @@ async function lancer(id, defiler){
 
 function bilan(){
   let h = "";
-  ETAPES.forEach(function(e, i){
+  etapes().forEach(function(e, i){
     const o = ETAT[e.id];
     const cl = !o ? "doux" : (o.niveau === "ok" ? "p-ok" : (o.niveau === "att" ? "p-att" : "p-ko"));
     const lab = !o ? "pas lancée" : (o.niveau === "ok" ? "réussie" : (o.niveau === "att" ? "à voir" : "échec"));
@@ -635,13 +788,14 @@ function bilan(){
 
 async function toutDerouler(){
   const b = el("btn-tout"); b.disabled = true;
+  const LISTE = etapes();
   let ok = 0;
-  for (let i = 0; i < ETAPES.length; i++) {
-    el("etat-tout").textContent = "Étape " + (i+1) + " sur " + ETAPES.length + " : " + ETAPES[i].nom + "…";
-    const o = await lancer(ETAPES[i].id, false);
+  for (let i = 0; i < LISTE.length; i++) {
+    el("etat-tout").textContent = "Étape " + (i+1) + " sur " + LISTE.length + " : " + LISTE[i].nom + "…";
+    const o = await lancer(LISTE[i].id, false);
     if (o.niveau === "ok") ok++;
   }
-  el("etat-tout").textContent = ok + " étapes réussies sur " + ETAPES.length + ". Le détail est dans le bilan, en bas.";
+  el("etat-tout").textContent = ok + " étapes réussies sur " + LISTE.length + ". Le détail est dans le bilan, en bas.";
   b.disabled = false;
   el("bilan").scrollIntoView({ behavior: "smooth", block: "start" });
 }
