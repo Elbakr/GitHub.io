@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Parcours RH de bout en bout — ELB-RH-2026-01</title>
+<style>
+:root{--fond:#f7f8f7;--carte:#fff;--encre:#14201c;--doux:#55635d;--trait:#dde3e0;
+ --accent:#0e5c4a;--pale:#e4efeb;--bon:#176b3f;--att:#8a5a08;--grave:#9b2226;
+ --rgepale:#fbeced;--t:"IBM Plex Sans","Segoe UI",system-ui,sans-serif;
+ --m:"IBM Plex Mono",ui-monospace,monospace;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--fond:#0e1412;--carte:#161e1b;--encre:#e8efec;
+ --doux:#9aa8a2;--trait:#273331;--accent:#5fd0b0;--pale:#17302a;--bon:#55c98a;
+ --att:#dfa84a;--grave:#f07d80;--rgepale:#2d1618;color-scheme:dark}}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--fond);color:var(--encre);font-family:var(--t);
+ font-size:15px;line-height:1.55;-webkit-text-size-adjust:100%}
+.env{max-width:860px;margin:0 auto;padding:0 max(16px,env(safe-area-inset-left,0px))}
+.bandeau{background:var(--pale);border-bottom:1px solid var(--trait);
+ padding-block:calc(env(safe-area-inset-top,0px) + 1.5rem) 1.2rem}
+.oeil{font-size:.7rem;letter-spacing:.14em;text-transform:uppercase;color:var(--accent);
+ font-weight:600;margin:0 0 .45rem}
+h1{font-size:clamp(1.35rem,5vw,1.85rem);margin:0 0 .3rem;letter-spacing:-.02em;line-height:1.15}
+h2{font-size:.82rem;letter-spacing:.1em;text-transform:uppercase;color:var(--doux);
+ margin:2rem 0 .7rem;padding-bottom:.35rem;border-bottom:1px solid var(--trait)}
+p{margin:.5rem 0}.doux{color:var(--doux)}
+.verrou{background:var(--rgepale);border:1px solid var(--grave);border-left-width:3px;
+ border-radius:6px;padding:.85rem 1rem;margin:1.1rem 0}
+.verrou b{color:var(--grave)}
+.verrou label{display:flex;gap:.6rem;align-items:flex-start;margin-top:.6rem;
+ font-size:.88rem;color:var(--doux);cursor:not-allowed}
+.verrou input{margin-top:.25rem;width:18px;height:18px;flex:0 0 auto;accent-color:var(--grave)}
+.outils{position:sticky;top:0;z-index:4;background:var(--fond);
+ border-bottom:1px solid var(--trait);padding:.7rem 0 .8rem;margin-bottom:.2rem}
+.lab{font-size:.7rem;letter-spacing:.1em;text-transform:uppercase;color:var(--doux);
+ font-weight:600;margin:0 0 .45rem}
+.profils{display:flex;flex-wrap:wrap;gap:.4rem}
+.pf{font-family:inherit;font-size:.88rem;font-weight:600;cursor:pointer;border-radius:999px;
+ border:1px solid var(--trait);background:var(--carte);color:var(--encre);
+ padding:.45rem .85rem;min-height:40px}
+.pf[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--fond)}
+@media (prefers-color-scheme:dark){.pf[aria-pressed=true]{color:#0e1412}}
+.pf:focus-visible,.deplier:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.barre{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;margin-top:.7rem}
+.deplier{font-family:inherit;font-size:.9rem;font-weight:600;cursor:pointer;border-radius:6px;
+ border:1px solid var(--encre);background:var(--encre);color:var(--fond);padding:.5rem .9rem;min-height:40px}
+.compte{font-size:.82rem;color:var(--doux);font-family:var(--m)}
+.qui{background:var(--carte);border:1px solid var(--trait);border-left:3px solid var(--accent);
+ border-radius:6px;padding:.8rem .9rem;margin:1rem 0}
+.qui b{display:block}
+.etape{background:var(--carte);border:1px solid var(--trait);border-radius:6px;margin:.5rem 0;scroll-margin-top:7.5rem}
+.etape[data-etat=verrou]{border-left:3px solid var(--grave)}
+.etape[data-etat=batir]{border-left:3px solid var(--att)}
+.etape[data-etat=pret]{border-left:3px solid var(--att)}
+.etape[data-etat=pose]{border-left:3px solid var(--bon)}
+.etape[data-acces=non]{opacity:.62}
+summary{display:flex;gap:.65rem;align-items:flex-start;padding:.75rem .9rem;cursor:pointer;
+ list-style:none;min-height:44px}
+summary::-webkit-details-marker{display:none}
+.num{flex:0 0 auto;font-family:var(--m);font-size:.72rem;color:var(--doux);
+ border:1px solid var(--trait);border-radius:3px;padding:.15rem .35rem;margin-top:.15rem}
+.tete{flex:1 1 auto}
+.tete b{display:block;font-weight:600}
+.tete span{display:block;color:var(--doux);font-size:.86rem}
+.pastille{flex:0 0 auto;font-family:var(--m);font-size:.64rem;font-weight:500;
+ padding:.2rem .4rem;border-radius:3px;border:1px solid var(--trait);margin-top:.2rem;white-space:nowrap}
+.pastille.pose{color:var(--bon);border-color:var(--bon)}
+.pastille.pret{color:var(--att);border-color:var(--att)}
+.pastille.batir{color:var(--att);border-color:var(--att)}
+.pastille.verrou{color:var(--grave);border-color:var(--grave)}
+.chev{flex:0 0 auto;color:var(--doux);font-size:.8rem;margin-top:.3rem;transition:transform .15s}
+details[open] .chev{transform:rotate(90deg)}
+@media (prefers-reduced-motion:reduce){.chev{transition:none}}
+.corps{padding:0 .9rem .9rem;border-top:1px solid var(--trait);margin-top:-1px;padding-top:.8rem}
+.corps dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:.35rem .7rem}
+.corps dt{font-size:.7rem;letter-spacing:.08em;text-transform:uppercase;color:var(--doux);
+ font-weight:600;padding-top:.15rem;white-space:nowrap}
+.corps dd{margin:0}
+.corps dd.mono{font-family:var(--m);font-size:.84rem;overflow-wrap:anywhere}
+.regle{margin-top:.7rem;padding:.55rem .7rem;border-radius:4px;background:var(--pale);font-size:.88rem}
+.regle.dur{background:var(--rgepale);color:var(--grave);font-weight:600}
+.nonacces{margin-top:.7rem;padding:.55rem .7rem;border-radius:4px;background:var(--fond);
+ border:1px dashed var(--trait);font-size:.88rem;color:var(--doux)}
+.lien{color:var(--accent);text-decoration-thickness:1px;text-underline-offset:2px;overflow-wrap:anywhere}
+.legende{display:flex;flex-wrap:wrap;gap:.5rem 1.1rem;margin:1.6rem 0 0;font-size:.82rem;color:var(--doux)}
+.legende i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:.35rem}
+.pied{margin:2.2rem 0 2.6rem;padding-top:.9rem;border-top:1px solid var(--trait);
+ color:var(--doux);font-size:.78rem}
+</style>
+</head>
+<body>
+<header class="bandeau"><div class="env">
+<p class="oeil">Réf. ELB-RH-2026-01 · banc d'essai de bout en bout</p>
+<h1>Parcours RH, du besoin à la fin de contrat</h1>
+<p class="doux">Les 18 étapes du parcours, dans l'ordre réel. Choisis un profil : l'écran se
+rejoue entièrement pour lui, et « Tout dérouler » reste valable d'un profil à l'autre.</p>
+</div></header>
+
+<main class="env">
+
+<div class="verrou">
+<b>RÈGLE KARIM — le verrou d'envois est fermé.</b>
+<p class="doux" style="margin:.35rem 0 0">Aucun courriel, aucun SMS, aucun appel et aucune
+transmission ne part vers un candidat, un travailleur ou l'ONSS tant que ce verrou est fermé.
+Ce banc d'essai ne déclenche rien : il montre ce que chaque profil ferait.</p>
+<label><input type="checkbox" disabled aria-describedby="vq">
+<span id="vq">Lever le verrou d'envois — <b>Karim seul</b>, et à la main. La case est
+volontairement inerte ici : aucun écran, et aucune session, ne peut l'ouvrir.</span></label>
+</div>
+
+<nav class="outils" aria-label="Profil et dépliage">
+<p class="lab" id="lab-pf">Profil</p>
+<div class="profils" role="group" aria-labelledby="lab-pf" id="profils"></div>
+<div class="barre">
+<button class="deplier" id="deplier" type="button"></button>
+<span class="compte" id="compte"></span>
+</div>
+</nav>
+
+<div class="qui" id="qui"></div>
+<div id="parcours"></div>
+
+<div class="legende">
+<span><i style="background:var(--bon)"></i>posé et vérifié</span>
+<span><i style="background:var(--att)"></i>prêt ou à bâtir</span>
+<span><i style="background:var(--grave)"></i>verrouillé — Karim seul</span>
+</div>
+
+<p class="pied">build by Uxlab.ai · Le score classe, il n'élimine jamais. Aucune inférence de
+critère protégé ni d'émotion. Gratuité candidat absolue. Ruptures et licenciements : décision,
+signature et recommandé humains.</p>
+</main>
+
+<script>
+(function(){
+"use strict";
+
+var PROFILS=[
+ {k:"direction",n:"Direction"},
+ {k:"rh",n:"Responsable RH"},
+ {k:"recruteur",n:"Recruteur"},
+ {k:"paie",n:"Gestionnaire de paie"},
+ {k:"formateur",n:"Formateur / coach"},
+ {k:"lecteur",n:"Lecteur"},
+ {k:"candidat",n:"Candidat"},
+ {k:"travailleur",n:"Travailleur"}
+];
+var QUI={
+ direction:"Karim. Voit tout, décide tout. Seul à pouvoir ouvrir un verrou, et à la main.",
+ rh:"Tient le département de bout en bout : besoins, missions, entretiens, formation, suivi. Ne lève aucun verrou.",
+ recruteur:"Ouvre les missions, trie les candidatures, mène les pré-entretiens et les entretiens. Ne voit ni salaire ni paie.",
+ paie:"Calcule, contrôle, justifie. Ne voit pas les candidatures et n'intervient pas dans le recrutement.",
+ formateur:"Accompagne à partir de l'embauche : Institut, modules vidéo, onboarding, coaching, évaluations.",
+ lecteur:"Consultation seule. Chiffres agrégés et états d'avancement, aucun nom, aucun salaire.",
+ candidat:"Postule, suit sa candidature, passe le pré-entretien. Rien n'est jamais payant pour lui.",
+ travailleur:"Sa mission, son briefing, ses formations, ses évaluations, ses bulletins, son solde."
+};
+var PH=[
+ {t:"Avant le recrutement — le besoin",de:1,a:4},
+ {t:"Recrutement",de:5,a:9},
+ {t:"Embauche",de:10,a:11},
+ {t:"Formation et coaching",de:12,a:15},
+ {t:"Suivi jusqu'à la fin du contrat",de:16,a:17},
+ {t:"Fin de contrat",de:18,a:18}
+];
+var ET=[
+{n:1,t:"Le besoin est exprimé",s:"« Samedi 13, de 11 h 00 à 19 h 00 », comme sur une plateforme d'intérim",e:"pret",
+ b:"socle.mission_ouvrir(jsonb) — Lot 1b, écrit, pas encore posé",
+ q:"La société dit ce dont elle a besoin : date, heure de début, heure de fin, magasin, nombre de personnes, métier. Rien d'autre à remplir : le reste du briefing se déduit du lieu et du métier.",
+ r:"Le besoin ne crée aucune publication : il crée une mission à l'état brouillon.",
+ d:{direction:"Exprime un besoin pour n'importe quelle société du groupe.",rh:"Exprime et corrige les besoins, pour les deux sociétés.",recruteur:"Exprime un besoin pour son périmètre.",formateur:"Voit le besoin pour préparer la formation qui va avec.",lecteur:"Voit qu'un besoin existe, sans son détail.",travailleur:"Voit les missions ouvertes qui le concernent, une fois publiées."}},
+{n:2,t:"Le briefing de mission se construit",s:"19 colonnes : tout ce que le candidat doit savoir pour réussir sa mission",e:"pose",
+ b:"socle.mission_brief (19 colonnes) + socle.mission_brief_texte(uuid) — posé, « Lot 1 pose 19 »",
+ q:"Tenue, personne à qui se présenter, porte d'entrée, pause, matériel, langue, ce qui est attendu à la fin de la journée, ce qui compte comme bien fait. Le texte se génère tout seul et se relit comme une consigne, pas comme un formulaire.",
+ r:"Une mission ne peut pas être publiée si son briefing est incomplet — socle.mission_publiable(uuid) le refuse.",
+ d:{direction:"Relit et arbitre.",rh:"Écrit et complète le briefing.",recruteur:"Complète le briefing et le relit avant publication.",formateur:"Ajoute ce qui relève de la formation : gestes, règles du manuel, modules à voir avant.",lecteur:"Lit le briefing publié.",candidat:"Lit le briefing complet avant de postuler — rien ne lui est caché.",travailleur:"Relit son briefing le jour même, sur son téléphone."}},
+{n:3,t:"Le lieu de travail est rattaché",s:"8 adresses du groupe, position géographique prête pour le pointage",e:"pret",
+ b:"socle.lieux_travail (8 adresses) + PostGIS dans le schéma extensions — Lot 1b, pas encore posé",
+ q:"Chaque mission pend à une adresse réelle : Brabant 230, 93, 224, Chaussée de Gand 118, Abdijstraat 114 et 7-9. La latitude et la longitude restent vides jusqu'à ce qu'elles soient relevées sur place — jamais devinées.",
+ r:"Aucune coordonnée inventée. Un lieu sans position relevée reste un lieu sans position.",
+ d:{direction:"Ajoute ou corrige une adresse.",rh:"Rattache la mission à son magasin.",recruteur:"Choisit le magasin au moment d'ouvrir la mission.",lecteur:"Voit le magasin.",candidat:"Voit l'adresse et comment y entrer.",travailleur:"Voit l'adresse, la porte et l'itinéraire."}},
+{n:4,t:"La mission est publiée",s:"Le verrou d'envois décide si elle sort, ou si elle reste à l'intérieur",e:"verrou",
+ b:"socle.mission_publier(uuid, text) — Lot 1b, pas encore posé",
+ q:"Publier, c'est rendre la mission visible aux candidats et, s'il y a lieu, la pousser. Tant que le verrou d'envois est fermé, la publication s'arrête à la porte : la mission existe, elle est complète, elle ne sort pas.",
+ r:"VERROU — rien ne part vers l'extérieur. Karim seul l'ouvre, et à la main.",
+ dur:true,
+ d:{direction:"Le seul à pouvoir ouvrir le verrou. Il ne s'ouvre pas depuis un écran.",rh:"Prépare la publication, ne l'ouvre pas.",recruteur:"Prépare la publication, ne l'ouvre pas.",lecteur:"Voit qu'une mission est prête à publier.",candidat:"Verra la mission quand elle sortira.",travailleur:"Verra la mission quand elle sortira."}},
+{n:5,t:"Le candidat postule",s:"Formulaire, CV, disponibilités — l'application existe déjà et tourne",e:"pose",
+ b:"CaftanRH — Recrutement, 291 Ko, en ligne sur elbakr.github.io/GitHub.io/ : formulaire, CV, espace admin, WhatsApp, EmailJS",
+ q:"Le candidat remplit, dépose son CV, dit quand il est libre. Il peut postuler sans CV : le dossier reste recevable. L'application gère déjà les filtres par disponibilité, temps plein ou partiel, flexi-job, dispo immédiate.",
+ r:"Gratuité candidat absolue. On ne demande jamais le numéro de registre national à ce stade — loi du 8 août 1983, il ne se demande qu'à l'embauche. Aucun IBAN.",
+ d:{direction:"Voit les candidatures.",rh:"Suit l'arrivée des candidatures.",recruteur:"Reçoit, ouvre, annote.",lecteur:"Voit le nombre de candidatures, pas les noms.",candidat:"Postule, et peut revenir modifier son dossier."}},
+{n:6,t:"Les filtres intelligents classent",s:"Le score ordonne la pile. Il ne ferme aucune porte",e:"pose",
+ b:"Filtres de l'application de recrutement : score, disponibilité, CV présent ou non, archivage",
+ q:"Le tri met en haut les dossiers qui collent au besoin : disponible le samedi 13, habite près du magasin, a déjà fait ce métier. Un dossier mal classé reste visible et consultable, au même titre que les autres.",
+ r:"Le score classe, il n'élimine jamais. Aucune inférence de critère protégé, aucune inférence d'émotion.",
+ dur:true,
+ d:{direction:"Voit le classement et peut le contredire.",rh:"Règle les critères du classement.",recruteur:"Travaille la pile de haut en bas, et peut remonter n'importe quel dossier.",lecteur:"Voit la distribution des scores, sans les dossiers.",candidat:"Peut demander sur quoi son dossier a été classé."}},
+{n:7,t:"Le pré-entretien par appel",s:"Voix et téléphone déjà en place — et l'appel dit ce qu'il est",e:"pret",
+ b:"Agent ElevenLabs agent_9201m8079zvtetp8mgm6b4eey48z, numéro Twilio +32 460 20 94 08. Coût du modèle lu en direct : haiku 0,0064 $/min, gpt-4o-mini 0,0087 $, gemini-flash 0,0179 $, sonnet 0,1289 $",
+ q:"Un appel court vérifie ce qu'un formulaire ne sait pas : est-ce que la personne a bien compris l'horaire, la tenue, le lieu ; est-ce qu'elle confirme sa disponibilité. Le compte rendu revient écrit dans le dossier.",
+ r:"Tout appel sortant annonce qu'il est un assistant artificiel. L'annonce est ajoutée côté serveur et le contexte de l'appelant ne peut pas l'enlever — loi UE, et règle posée le 29/08/2026.",
+ dur:true,
+ d:{direction:"Choisit la voix, le contexte et le numéro.",rh:"Lance les pré-entretiens et lit les comptes rendus.",recruteur:"Lance les pré-entretiens et lit les comptes rendus.",formateur:"Réutilise la même brique pour le coaching, plus tard.",lecteur:"Voit combien d'appels ont eu lieu.",candidat:"Reçoit l'appel, sait dès la première phrase qu'il parle à un assistant artificiel, et peut demander un humain."}},
+{n:8,t:"L'entretien",s:"Grille d'entretien, questions tenues du manuel, décision écrite",e:"batir",
+ b:"Lot 3 — outillage d'entretien : grille, questions, compte rendu. À bâtir",
+ q:"Le même jeu de questions pour tout le monde, tirées du Manuel Opérationnel : les 14 chapitres et les 91 règles disent déjà ce qu'on attend du poste. Le compte rendu se remplit pendant l'entretien, pas après.",
+ r:"Aucune question qui touche à un critère protégé. Aucune note d'émotion ou de personnalité.",
+ d:{direction:"Arbitre.",rh:"Mène l'entretien et écrit le compte rendu.",recruteur:"Mène l'entretien et écrit le compte rendu.",lecteur:"Voit qu'un entretien a eu lieu.",candidat:"Reçoit le retour, quel qu'il soit."}},
+{n:9,t:"La décision",s:"Retenu, en réserve, ou pas retenu — et on le dit",e:"verrou",
+ b:"Modèles de courriel de l'application de recrutement : retenu, relance, Plan Activa, refus",
+ q:"Chaque candidature reçoit une réponse. Les modèles existent déjà et sont écrits. Ils partent quand le verrou d'envois est ouvert, et pas avant.",
+ r:"VERROU — aucun courriel ne part vers un candidat tant que le verrou est fermé.",
+ dur:true,
+ d:{direction:"Décide et, seul, ouvre le verrou pour envoyer.",rh:"Prépare les réponses.",recruteur:"Prépare les réponses.",lecteur:"Voit le nombre de décisions.",candidat:"Recevra la réponse, et une raison."}},
+{n:10,t:"La Dimona",s:"Déclaration préparée, transmission fermée",e:"verrou",
+ b:"Fonction edge paie v8, action « dimona » — calculée et contrôlée, jamais transmise",
+ q:"La déclaration est montée, vérifiée et prête. Elle reste dans le module.",
+ r:"VERROU — rien n'est jamais transmis à l'ONSS par ce module. Karim seul ouvre ce verrou, à la main.",
+ dur:true,
+ d:{direction:"Le seul à ouvrir la transmission, à la main.",rh:"Prépare la déclaration.",paie:"Contrôle les montants et les heures avant transmission.",lecteur:"Voit qu'une déclaration est prête.",travailleur:"Voit qu'il est déclaré."}},
+{n:11,t:"Le contrat",s:"C'est ici, et seulement ici, qu'on demande le registre national",e:"batir",
+ b:"À bâtir sur socle.mission_brief et les données d'embauche",
+ q:"Le contrat reprend la mission, le briefing, l'horaire et le lieu. Le numéro de registre national se demande à ce moment, parce que la loi l'autorise à ce moment.",
+ r:"Jamais d'IBAN stocké. Le numéro de registre national ne se demande qu'à l'embauche — loi du 8 août 1983. Aptitude réduite : art. 9 RGPD, consentement séparé, l'employeur ne voit que la conséquence financière.",
+ dur:true,
+ d:{direction:"Signe.",rh:"Monte le contrat et rassemble les pièces.",paie:"Reprend les éléments qui touchent la rémunération.",lecteur:"Voit qu'un contrat existe.",travailleur:"Lit, signe, et garde une copie."}},
+{n:12,t:"L'Institut ouvre ses portes",s:"La plateforme de formation existe déjà — connexion Google réparée le 17/10",e:"pose",
+ b:"L'Institut — plateforme de formation du groupe, connexion Google en service depuis le 17/10/2026",
+ q:"Le travailleur arrive sur une plateforme qui tourne déjà. On ne refait pas un catalogue : on branche le parcours dessus.",
+ r:"On ne touche jamais aux sites, bases ou comptes qu'on n'a pas créés. L'Institut est repris tel quel, puis amélioré par fiches.",
+ d:{direction:"Voit l'avancement de tout le monde.",rh:"Inscrit le travailleur et suit son avancement.",formateur:"Ouvre le parcours, l'adapte, le corrige.",lecteur:"Voit les taux d'achèvement.",travailleur:"Se connecte avec son compte Google et trouve son parcours."}},
+{n:13,t:"Les 12 modules vidéo",s:"Déjà filmés, déjà en ligne — tirés du Manuel Opérationnel",e:"pose",
+ b:"12 modules filmés du Manuel Opérationnel Caftan Factory (14 chapitres, 91 règles). Les modules 3 et 5 sont les plus réussis",
+ q:"Le parcours du travailleur passe par ces vidéos, dans l'ordre qui sert sa mission. Elles existent, elles sont tournées, elles sont à leur place dans le parcours.",
+ r:"La formation et les vidéos existent déjà et font partie du parcours du travailleur — rien ne se refait à neuf.",
+ d:{direction:"Voit qui a vu quoi.",rh:"Choisit les modules obligatoires par poste.",formateur:"Ordonne les modules et ajoute les siens.",lecteur:"Voit les taux de visionnage.",travailleur:"Regarde ses modules, reprend où il s'est arrêté."}},
+{n:14,t:"Onboarding 14 jours et quiz",s:"Un parcours de deux semaines et dix questions, déjà écrits",e:"pose",
+ b:"Onboarding 14 jours + quiz de 10 questions, à l'intérieur du Manuel Opérationnel",
+ q:"Jour après jour, ce qu'il faut savoir, et à la fin un quiz de dix questions qui vérifie que c'est acquis. Le résultat se range dans le dossier du travailleur.",
+ r:"Le quiz mesure un acquis, pas une personne.",
+ d:{direction:"Voit les résultats.",rh:"Suit les 14 jours.",formateur:"Corrige, relance, réexplique.",lecteur:"Voit les taux de réussite.",travailleur:"Avance jour par jour, passe le quiz, voit son résultat."}},
+{n:15,t:"Le coach IA appelle quand il faut",s:"Même voix, même tuyau, même annonce obligatoire",e:"pret",
+ b:"Voix clonée (créneau professionnel utilisé), agent conversationnel et numéro Twilio déjà en place. Crédits ElevenLabs : 121 001 par mois, 14 058 consommés",
+ q:"Un appel la veille de la première mission, un appel après le premier jour, un appel quand un module traîne. Court, utile, à l'heure où la personne peut répondre.",
+ r:"Tout appel sortant annonce qu'il est un assistant artificiel — annonce côté serveur, non retirable. Je ne construis pas un système qui appelle avec une voix humaine clonée sans le dire.",
+ dur:true,
+ d:{direction:"Choisit la voix, le contexte et le numéro. Peut ouvrir l'accès à un tiers.",rh:"Décide quand le coach appelle.",formateur:"Écrit ce que le coach dit, et lit les comptes rendus.",lecteur:"Voit le nombre d'appels.",travailleur:"Reçoit l'appel, sait qu'il parle à un assistant artificiel, peut demander un humain."}},
+{n:16,t:"Évaluations, objectifs, incidents",s:"Ce qui se passe entre l'embauche et la fin du contrat",e:"batir",
+ b:"Lot 3 — évaluations, objectifs, incidents. À bâtir",
+ q:"Un point régulier, des objectifs écrits, et la trace des incidents. C'est ce qui rend une fin de contrat explicable, et une prolongation justifiable.",
+ r:"Aucune note d'émotion ni de personnalité. Un incident se décrit par des faits et une date.",
+ d:{direction:"Voit tout, arbitre.",rh:"Tient les évaluations et les objectifs.",formateur:"Évalue ce qui relève de la formation.",lecteur:"Voit les volumes.",travailleur:"Lit ses évaluations et ses objectifs, et peut répondre."}},
+{n:17,t:"La paie tourne",s:"Moteur vérifié : écart ONSS ramené à zéro sur le trimestre",e:"pose",
+ b:"Fonction edge paie v8 sur caftan-rh, schéma socle, 201 migrations. Actions : tableau, employes, fiche, simuler, net, annee, parametres, tests, lot, file, envoyer, verrous, csss, limites, calibrage, situations, dimona, contingent, manquants, bonus_cumul",
+ q:"Bonus à l'emploi 2026 des deux volets, couverture au prorata des heures, plafond annuel par travailleur même quand il travaille pour les deux sociétés, mois de départ traités à part. Les 81 bulletins témoins sont exacts et la cotisation ONSS en écart est à zéro.",
+ r:"Jamais d'écriture dans public.* — le moteur vit dans le schéma socle, à côté de la production. Ne jamais chiffrer ce qui n'a pas de source primaire vérifiée.",
+ dur:true,
+ d:{direction:"Voit les totaux et les écarts.",rh:"Lance les lots et lit les anomalies.",paie:"Calcule, contrôle, justifie à la source, et instruit les écarts.",lecteur:"Voit les totaux agrégés, sans nom ni salaire.",travailleur:"Voit ses propres bulletins, et seulement les siens."}},
+{n:18,t:"La fin de contrat",s:"Solde de tout compte vérifié au centime. La rupture reste humaine",e:"pose",
+ b:"Pécule de sortie CP 201 : ONSS 13,07 % du brut, sans bonus à l'emploi. Vérifié sur 5 soldes, 5 fois sur 5",
+ q:"Le solde se calcule, se justifie et se relit. Le dernier bulletin, le pécule de sortie et les documents sociaux sortent ensemble.",
+ r:"Ruptures et licenciements : la décision, la signature et le recommandé sont HUMAINS. Aucun écran, aucune session n'y touche.",
+ dur:true,
+ d:{direction:"Décide, signe, envoie le recommandé. Lui-même.",rh:"Prépare le dossier et les documents.",paie:"Calcule le solde et le justifie.",lecteur:"Voit le nombre de sorties.",travailleur:"Reçoit son solde, ses documents, et l'explication du calcul."}}
+];
+
+var profil=null,toutOuvert=false,ouvert={};
+var elProfils=document.getElementById("profils"),elParcours=document.getElementById("parcours"),
+    elDeplier=document.getElementById("deplier"),elCompte=document.getElementById("compte"),
+    elQui=document.getElementById("qui");
+var LIB={pose:"posé",pret:"prêt",batir:"à bâtir",verrou:"verrouillé"};
+
+function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){
+ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});}
+function depuisUrl(){try{var p=new URLSearchParams(location.search).get("profil");
+ for(var i=0;i<PROFILS.length;i++)if(PROFILS[i].k===p)return p;}catch(e){}return "direction";}
+function versUrl(){try{var u=new URL(location.href);u.searchParams.set("profil",profil);
+ history.replaceState(null,"",u);}catch(e){}}
+
+function boutonsProfil(){
+ elProfils.innerHTML=PROFILS.map(function(p){
+  return '<button class="pf" type="button" data-p="'+p.k+'" aria-pressed="'+(p.k===profil)+'">'+esc(p.n)+"</button>";
+ }).join("");
+}
+
+/* Une étape est accessible à un profil s'il a quelque chose à y faire. */
+function droit(e){return e.d[profil]||null;}
+
+function rendre(){
+ var vus=0,tot=0;
+ var html=PH.map(function(ph){
+  var dedans=ET.filter(function(e){return e.n>=ph.de&&e.n<=ph.a;});
+  var cartes=dedans.map(function(e){
+   var dr=droit(e),acces=!!dr,cle="e"+e.n,estOuvert=!!ouvert[cle];
+   tot++;if(acces)vus++;
+   return '<details class="etape" data-etat="'+e.e+'" data-acces="'+(acces?"oui":"non")+
+    '" data-cle="'+cle+'"'+(estOuvert?" open":"")+">"+
+    '<summary><span class="num">'+e.n+'</span><span class="tete"><b>'+esc(e.t)+
+    "</b><span>"+esc(e.s)+'</span></span><span class="pastille '+e.e+'">'+LIB[e.e]+
+    '</span><span class="chev" aria-hidden="true">&#9656;</span></summary>'+
+    '<div class="corps"><dl>'+
+    "<dt>Brique</dt><dd class=\"mono\">"+esc(e.b)+"</dd>"+
+    "<dt>Ce qui se passe</dt><dd>"+esc(e.q)+"</dd>"+
+    "</dl>"+
+    (acces?'<div class="regle" style="background:var(--carte);border:1px solid var(--trait)"><b>'+
+      esc(nomProfil())+" :</b> "+esc(dr)+"</div>"
+     :'<div class="nonacces"><b>'+esc(nomProfil())+
+      "</b> n'intervient pas à cette étape et n'en voit pas le contenu.</div>")+
+    '<div class="regle'+(e.dur?" dur":"")+'">'+esc(e.r)+"</div>"+
+    "</div></details>";
+  }).join("");
+  return "<h2>"+esc(ph.t)+"</h2>"+cartes;
+ }).join("");
+ elParcours.innerHTML=html;
+ elQui.innerHTML="<b>"+esc(nomProfil())+"</b>"+esc(QUI[profil]||"");
+ elCompte.textContent=vus+" étapes sur "+tot+" concernent ce profil";
+ majBouton();
+}
+/* Le libellé se lit sur l'écran rendu, pas sur un compteur tenu à côté :
+   il ne peut donc pas mentir sur ce qui est déplié. */
+function majBouton(){
+ var tous=elParcours.querySelectorAll("details.etape").length,
+     ouv=elParcours.querySelectorAll("details.etape[open]").length;
+ toutOuvert=tous>0&&ouv===tous;
+ elDeplier.textContent=toutOuvert?"Tout replier":"Tout dérouler d'un coup";
+ elDeplier.setAttribute("aria-expanded",String(toutOuvert));
+}
+function nomProfil(){for(var i=0;i<PROFILS.length;i++)if(PROFILS[i].k===profil)return PROFILS[i].n;return "";}
+
+/* L'état de dépliage est tenu hors du DOM : il survit au changement de profil,
+   donc « Tout dérouler » vaut pour tous les profils, pas seulement le premier. */
+function toutes(valeur){
+ toutOuvert=valeur;ouvert={};
+ if(valeur)ET.forEach(function(e){ouvert["e"+e.n]=true;});
+ rendre();
+}
+
+elProfils.addEventListener("click",function(ev){
+ var b=ev.target.closest("button[data-p]");if(!b)return;
+ if(b.dataset.p===profil)return;
+ profil=b.dataset.p;versUrl();boutonsProfil();rendre();
+ window.scrollTo({top:0,behavior:"auto"});
+});
+elDeplier.addEventListener("click",function(){toutes(!toutOuvert);});
+/* Un dépliage à la main met l'état à jour, pour qu'il suive au changement de profil. */
+elParcours.addEventListener("toggle",function(ev){
+ var d=ev.target;if(!d||d.tagName!=="DETAILS")return;
+ ouvert={};
+ Array.prototype.forEach.call(elParcours.querySelectorAll("details.etape[open]"),
+  function(x){ouvert[x.dataset.cle]=true;});
+ majBouton();
+},true);
+
+profil=depuisUrl();versUrl();boutonsProfil();rendre();
+})();
+</script>
+</body>
+</html>
