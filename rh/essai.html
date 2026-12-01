@@ -113,9 +113,20 @@ pre{white-space:pre-wrap;word-break:break-word;font-size:.75rem;background:var(-
       <p><b>Ici, tout est fictif et rien ne sort.</b> Aucun vrai travailleur n'est lu, rien n'est enregistr&eacute;,
       aucune Dimona n'est transmise, aucun message n'est envoy&eacute;. Vous pouvez tout essayer, autant de fois que vous voulez.</p>
       <p class="doux petit">Chaque &eacute;tape reprend ce que la pr&eacute;c&eacute;dente a produit. Changez une valeur et relancez pour voir l'effet.</p>
+      <style>
+      .profils{display:flex;flex-wrap:wrap;gap:.4rem;margin:.6rem 0 .2rem}
+      .pf{font:600 .88rem/1 inherit;cursor:pointer;border-radius:999px;border:1px solid var(--trait,#dde3e0);
+        background:var(--carte,#fff);color:inherit;padding:.5rem .85rem;min-height:40px;width:auto}
+      .pf[aria-pressed=true]{background:var(--accent,#0e5c4a);border-color:var(--accent,#0e5c4a);color:#fff}
+      .pf-quoi{margin:.1rem 0 .2rem}
+      </style>
+      <p class="doux petit" style="margin-top:.9rem"><b>Profil essay&eacute;</b> &mdash; chaque profil remplit
+      tous les champs d'un coup, et le r&eacute;gime de calcul suit le type de contrat.</p>
+      <div class="profils" id="profils" role="group" aria-label="Profil essay&eacute;"></div>
+      <p class="doux petit pf-quoi" id="pf-quoi"></p>
       <div class="rangee">
         <button class="primaire" id="btn-tout">&#9654; Tout d&eacute;rouler d'un coup</button>
-        <button id="btn-raz">Recommencer avec les valeurs d'exemple</button>
+        <button id="btn-raz">Recommencer avec ce profil</button>
       </div>
       <p class="doux petit" id="etat-tout" aria-live="polite"></p>
     </div>
@@ -156,15 +167,59 @@ async function moteur(etape, p){
   return r.data || { erreur: "Réponse vide du moteur." };
 }
 
-// ---------- valeurs d'exemple ----------
-function exemple(){ return {
-  metier: "caisse", contrat: "cdi", temps: "plein",
-  prenom: "Sara", nom: "Essai", naissance: "2000-05-10", cp: "1030", commune: "Schaerbeek",
-  tel: "0470123456", courriel: "sara.essai@exemple.be",
-  net: "2000", situation: "isole", csss: "individuelle", enfants: "0", effectif: "1a9",
-  debut: dansJours(7), cp_paritaire: "201", date_paie: finDuMois(), brut: "",
-  anciennete: "30", motif: "licenciement"
-}; }
+// ---------- profils essayables ----------
+// Un profil remplit TOUS les champs d'un coup. Le regime de calcul suit le type de
+// contrat : le moteur n'accepte que « employe », « etudiant » et « flexi » (verifie
+// en direct le 01/12/2026 ; le regime ouvrier n'est pas implemente et n'est pas approxime).
+const REGIME = { cdi: "employe", cdd: "employe", interim: "employe", etudiant: "etudiant", flexi: "flexi" };
+const REGIME_NOM = { employe: "employé", etudiant: "étudiant", flexi: "flexi-job" };
+
+const PROFILS = [
+ { cle: "caisse_cdi", nom: "Caisse, CDI", quoi: "Sara, 26 ans, caisse, CDI temps plein, isolée, 2 000 € net visés. Régime employé.",
+   v: { metier: "caisse", contrat: "cdi", temps: "plein",
+        prenom: "Sara", nom: "Essai", naissance: "2000-05-10", cp: "1030", commune: "Schaerbeek",
+        tel: "0470123456", courriel: "sara.essai@exemple.be",
+        net: "2000", situation: "isole", csss: "individuelle", enfants: "0", effectif: "1a9",
+        cp_paritaire: "201", anciennete: "30", motif: "licenciement" } },
+ { cle: "etudiant", nom: "Étudiant, réassort", quoi: "Youssef, 20 ans, réassort, contrat étudiant à temps partiel, 650 € net visés. Régime étudiant, contingent vérifié.",
+   v: { metier: "reassort", contrat: "etudiant", temps: "partiel",
+        prenom: "Youssef", nom: "Essai", naissance: "2006-03-22", cp: "1080", commune: "Molenbeek-Saint-Jean",
+        tel: "0471234567", courriel: "youssef.essai@exemple.be",
+        net: "650", situation: "isole", csss: "individuelle", enfants: "0", effectif: "1a9",
+        cp_paritaire: "201", anciennete: "3", motif: "fin_cdd" } },
+ { cle: "flexi", nom: "Flexi-job, vente", quoi: "Nadia, 38 ans, vente et conseil, flexi-job à temps partiel, 900 € net visés. Régime flexi.",
+   v: { metier: "vente", contrat: "flexi", temps: "partiel",
+        prenom: "Nadia", nom: "Essai", naissance: "1988-07-14", cp: "1030", commune: "Schaerbeek",
+        tel: "0472345678", courriel: "nadia.essai@exemple.be",
+        net: "900", situation: "isole", csss: "commune_conjoint_avec_revenus", enfants: "0", effectif: "10a19",
+        cp_paritaire: "201", anciennete: "12", motif: "demission" } },
+ { cle: "interim", nom: "Intérim, magasinier", quoi: "Mehdi, 31 ans, magasinier, intérim temps plein, 1 900 € net visés. Régime employé, Dimona avec date de fin.",
+   v: { metier: "magasinier", contrat: "interim", temps: "plein",
+        prenom: "Mehdi", nom: "Essai", naissance: "1995-11-02", cp: "2060", commune: "Antwerpen",
+        tel: "0473456789", courriel: "mehdi.essai@exemple.be",
+        net: "1900", situation: "isole", csss: "individuelle", enfants: "0", effectif: "20plus",
+        cp_paritaire: "201", anciennete: "6", motif: "fin_cdd" } },
+ { cle: "famille", nom: "CDD, couture, 2 enfants", quoi: "Fatima, 42 ans, couture, CDD temps plein, mariée conjoint sans revenus, 2 enfants, 2 100 € net visés.",
+   v: { metier: "couture", contrat: "cdd", temps: "plein",
+        prenom: "Fatima", nom: "Essai", naissance: "1984-01-30", cp: "1030", commune: "Schaerbeek",
+        tel: "0474567890", courriel: "fatima.essai@exemple.be",
+        net: "2100", situation: "marie_conjoint_sans_revenus", csss: "commune_conjoint_sans_revenus",
+        enfants: "2", effectif: "10a19", cp_paritaire: "201", anciennete: "84", motif: "licenciement" } },
+ { cle: "administratif", nom: "CDI, administratif", quoi: "Rachid, 35 ans, administratif, CDI temps plein, imposition commune, 2 600 € net visés.",
+   v: { metier: "administratif", contrat: "cdi", temps: "plein",
+        prenom: "Rachid", nom: "Essai", naissance: "1991-09-05", cp: "1000", commune: "Bruxelles",
+        tel: "0475678901", courriel: "rachid.essai@exemple.be",
+        net: "2600", situation: "isole", csss: "commune_conjoint_avec_revenus", enfants: "1", effectif: "20plus",
+        cp_paritaire: "201", anciennete: "60", motif: "commun_accord" } }
+];
+function profilDe(cle){ return PROFILS.find(function(p){ return p.cle === cle; }) || PROFILS[0]; }
+function profilUrl(){ try { const c = new URLSearchParams(location.search).get("profil");
+  return PROFILS.some(function(p){ return p.cle === c; }) ? c : PROFILS[0].cle; } catch (e) { return PROFILS[0].cle; } }
+let PROFIL = profilUrl();
+// Les valeurs qui dependent du jour (debut, mois de paie) et celles que le moteur
+// calcule (brut) ne sont pas dans le profil : elles sont recalculees a chaque remise a zero.
+function exemple(cle){ return Object.assign({}, profilDe(cle || PROFIL).v,
+  { debut: dansJours(7), date_paie: finDuMois(), brut: "" }); }
 let V = exemple();
 let REF = null;              // référentiel (métiers, contrats)
 const ETAT = {};             // verdict par étape
@@ -228,7 +283,7 @@ const ETAPES = [
      if (r.erreur) return { niveau: "ko", texte: r.erreur, html: choix(r), brut: j };
      const t = r.travailleur || {}, e = r.employeur || {};
      V.brut = String(t.brut); majChamp("brut");
-     let h = '<div class="tuiles">' + tl(eur(t.net_a_payer), "net versé") + tl(eur(t.brut), "brut nécessaire") +
+     let h = noteRegime() + '<div class="tuiles">' + tl(eur(t.net_a_payer), "net versé") + tl(eur(t.brut), "brut nécessaire") +
        tl(eur(e.cout_du_mois), "coût employeur du mois") + '</div>' + lignes(r.lignes) + reserves(r.reserves);
      return { niveau: "ok", texte: "Pour " + eur(V.net) + " net, il faut " + eur(t.brut) + " brut ; le mois coûte " + eur(e.cout_du_mois) + " à l'employeur.", html: h, brut: j };
    } },
@@ -239,12 +294,14 @@ const ETAPES = [
      const type = DIMONA_TYPE[V.contrat] || "OTH";
      const p = { type_declaration: "IN", type_travailleur: type, date_debut: V.debut, commission_paritaire: V.cp_paritaire,
        travailleur_nom: (V.prenom + " " + V.nom).trim() };
-     if (V.contrat === "etudiant" || V.contrat === "cdd" || V.contrat === "interim") p.date_fin = dansJours(60);
+     if (V.contrat === "etudiant" || V.contrat === "cdd" || V.contrat === "interim") p.date_fin = finDeContrat();
      if (type === "STU") p.heures_planifiees = 80;
      const j = await moteur("dimona", p);
      if (!j.ok) return echec(j);
      const r = j.resultat || {};
      let h = '<p>Type déclaré : <b>' + esc(type) + '</b> · échéance : <b>' + dateFr(r.echeance && r.echeance.echeance) + '</b></p>' +
+       (p.date_fin ? '<p class="doux petit">Période déclarée : du ' + dateFr(V.debut) + ' au ' + dateFr(p.date_fin) +
+         ', bornée au dernier jour du trimestre. Une occupation plus longue demande une Dimona IN par trimestre.</p>' : '') +
        '<p class="doux petit">' + esc(r.echeance && r.echeance.regle) + '</p>';
      (r.anomalies || []).forEach(function(a){ h += '<p><span class="puce p-ko">bloquant</span>' + esc(a.message) + '</p>'; });
      (r.avertissements || []).forEach(function(a){ h += '<p><span class="puce p-att">attention</span>' + esc(a.message) + '</p>'; });
@@ -261,13 +318,13 @@ const ETAPES = [
    aide: "Le brut du contrat passe par le calcul complet : ONSS, bonus à l'emploi, précompte, cotisation spéciale, coût employeur.",
    champs: function(){ return inp("brut","Brut mensuel (€)","text","decimal") + inp("date_paie","Mois de paie (dernier jour)","date"); },
    lancer: async function(){
-     if (!num(V.brut)) return { niveau: "ko", texte: "Indiquez un brut (ou lancez l'étape Contrat qui le calcule).", html: "" };
+     if (!(await assurerBrut())) return { niveau: "ko", texte: "Pas de brut : l'étape Contrat n'a pas abouti pour ce profil.", html: "" };
      const j = await moteur("paie", Object.assign({ brut: num(V.brut) }, baseCalcul()));
      if (!j.ok) return echec(j);
      const r = j.resultat || {};
      if (r.erreur) return { niveau: "ko", texte: r.erreur, html: choix(r), brut: j };
      const t = r.travailleur || {}, e = r.employeur || {};
-     const h = '<div class="tuiles">' + tl(eur(t.brut), "brut") + tl(eur(t.onss_du), "ONSS travailleur") +
+     const h = noteRegime() + '<div class="tuiles">' + tl(eur(t.brut), "brut") + tl(eur(t.onss_du), "ONSS travailleur") +
        tl(eur(t.precompte_professionnel), "précompte") + tl(eur(t.net_a_payer), "net à payer") +
        tl(eur(e.onss_patronal), "ONSS patronal") + tl(eur(e.cout_du_mois), "coût employeur") + '</div>' +
        lignes(r.lignes) + reserves(r.reserves);
@@ -277,7 +334,7 @@ const ETAPES = [
    aide: "Le document remis au travailleur, avec le contrôle des mentions obligatoires (arrêté royal du 27 septembre 1966).",
    champs: function(){ return ""; },
    lancer: async function(){
-     if (!num(V.brut)) return { niveau: "ko", texte: "Indiquez un brut à l'étape Paie.", html: "" };
+     if (!(await assurerBrut())) return { niveau: "ko", texte: "Pas de brut : l'étape Contrat n'a pas abouti pour ce profil.", html: "" };
      const j = await moteur("fiche", Object.assign({ brut: num(V.brut) }, baseCalcul()));
      if (!j.ok) return echec(j);
      const r = j.resultat || {};
@@ -301,8 +358,8 @@ const ETAPES = [
    champs: function(){ return inp("anciennete","Ancienneté (mois)","number","numeric") +
        sel("motif","Motif de départ", Object.keys(MOTIFS).map(function(k){ return [k, MOTIFS[k]]; })); },
    lancer: async function(){
+     if (!(await assurerBrut())) return { niveau: "ko", texte: "Pas de brut : l'étape Contrat n'a pas abouti pour ce profil.", html: "" };
      const b = num(V.brut), a = num(V.anciennete);
-     if (!b) return { niveau: "ko", texte: "Indiquez un brut à l'étape Paie.", html: "" };
      const j1 = await moteur("ruptures", { brut: b, anciennete_mois: a });
      const j2 = await moteur("solde", Object.assign({ brut: b, brut_exercice: Math.round(b * 12 * 100) / 100,
        brut_annuel_normal: Math.round(b * 12 * 100) / 100, anciennete_mois: a, motif_depart: V.motif,
@@ -315,6 +372,14 @@ const ETAPES = [
      h += '</tbody></table><p class="doux petit">Préavis légal : ' + esc(r.base && r.base.preavis_semaines) + ' semaines. ' + esc(r.avertissement || "") + '</p>';
      if (s.erreur) { h += '<p><span class="puce p-att">solde</span>' + esc(s.erreur) + '</p>';
        return { niveau: "att", texte: "Comparaison faite ; solde de tout compte non calculé : " + s.erreur, html: h, brut: [j1, j2] }; }
+     // En régime étudiant ou flexi, le moteur ne chiffre aucun pécule ni prime : il le dit
+     // au lieu de renvoyer un montant. Sans ce cas, l'écran annonçait « Solde : — » en succès.
+     if (s.net_au_travailleur == null) {
+       h += '<h3>Solde de tout compte (' + esc(MOTIFS[V.motif]) + ')</h3><p><span class="puce p-att">r&eacute;gime ' +
+            esc(REGIME_NOM[regimeCourant()]) + '</span>' + esc(s.motif || "Le moteur ne chiffre pas de solde pour ce régime.") + '</p>' + reserves(s.reserves);
+       return { niveau: "att", texte: "Comparaison faite. Aucun solde chiffré en régime " + REGIME_NOM[regimeCourant()] + " : " +
+                (s.motif || "le moteur ne le calcule pas."), html: h, brut: [j1, j2] };
+     }
      h += '<h3>Solde de tout compte (' + esc(MOTIFS[V.motif]) + ')</h3><table><tbody>';
      (s.lignes || []).forEach(function(x){ h += '<tr><td>' + esc(x.poste) + (x.du === false ? ' <span class="doux">(pas dû)</span>' : '') + '</td><td class="m">' + eur(x.brut) + '</td></tr>'; });
      h += '<tr class="total"><td>Net au travailleur</td><td class="m">' + eur(s.net_au_travailleur) + '</td></tr>' +
@@ -325,8 +390,31 @@ const ETAPES = [
 
 // ---------- aides de rendu ----------
 function libMetier(c){ const m = (REF && REF.metiers || []).find(function(x){ return x.code === c; }); return m ? m.libelle : c; }
-function baseCalcul(){ return { date: V.date_paie, regime: "employe", situation_fiscale: V.situation, situation_csss: V.csss,
+function regimeCourant(){ return REGIME[V.contrat] || "employe"; }
+function baseCalcul(){ return { date: V.date_paie, regime: regimeCourant(), situation_fiscale: V.situation, situation_csss: V.csss,
   enfants_a_charge: num(V.enfants) || 0, effectif: V.effectif }; }
+function noteRegime(){ return '<p class="doux petit">R&eacute;gime appliqu&eacute; : <b>' + esc(REGIME_NOM[regimeCourant()]) +
+  '</b>, d&eacute;duit du type de contrat (' + esc(CONTRATS[V.contrat] || V.contrat) + ').</p>'; }
+// Les etapes Paie, Fiche et Fin ont besoin d'un brut. Plutot que de s'arreter,
+// elles lancent l'etape Contrat qui le calcule : « Tout derouler d'un coup »
+// aboutit donc pour n'importe quel profil, meme remis a zero.
+// L'ONSS exige UNE Dimona IN par trimestre d'occupation. La page fixait la fin a
+// soixante jours, ce qui franchissait le trimestre et rendait la declaration
+// irrecevable (vu sur le profil etudiant). On borne la fin au dernier jour du
+// trimestre du premier jour de travail au lieu de fabriquer l'anomalie.
+function dateDe(s){ const p = String(s).slice(0,10).split("-"); return new Date(+p[0], +p[1]-1, +p[2]); }
+function finDuTrimestre(s){ const x = dateDe(s), t = Math.floor(x.getMonth()/3);
+  return iso(new Date(x.getFullYear(), t*3+3, 0)); }
+function finDeContrat(){
+  const d = dateDe(V.debut); d.setDate(d.getDate()+60);
+  const soixante = iso(d), borne = finDuTrimestre(V.debut);
+  return soixante < borne ? soixante : borne;
+}
+async function assurerBrut(){
+  if (num(V.brut)) return true;
+  const o = await lancer("contrat", false);
+  return !!num(V.brut) && o && o.niveau === "ok";
+}
 function tl(v, l){ return '<div class="tuile"><div class="v">' + esc(v) + '</div><div class="l">' + esc(l) + '</div></div>'; }
 function lignes(ls){ if (!ls || !ls.length) return "";
   let h = '<details open><summary>Le calcul ligne par ligne</summary><table><tbody>';
@@ -347,7 +435,35 @@ function sel(k, lab, opts){ let h = '<div><label for="f-' + k + '">' + esc(lab) 
   return h + '</select></div>'; }
 function majChamp(k){ const f = el("f-" + k); if (f) f.value = V[k]; }
 
+// Dessine les profils et marque celui qui est en service.
+function dessinProfils(){
+  const z = el("profils");
+  if (z) z.innerHTML = PROFILS.map(function(p){
+    return '<button type="button" class="pf" data-profil="' + esc(p.cle) + '" aria-pressed="' +
+      (p.cle === PROFIL) + '">' + esc(p.nom) + '</button>'; }).join("");
+  const q = el("pf-quoi"); if (q) q.textContent = profilDe(PROFIL).quoi;
+  if (z) z.querySelectorAll("[data-profil]").forEach(function(b){
+    b.onclick = function(){ changerProfil(b.dataset.profil); }; });
+}
+// Changer de profil remplit tous les champs, efface les resultats du profil
+// precedent (ils ne lui appartiennent plus) et garde l'adresse partageable.
+function changerProfil(cle){
+  if (cle === PROFIL) return;
+  PROFIL = cle; V = exemple();
+  Object.keys(ETAT).forEach(function(k){ delete ETAT[k]; });
+  try { const u = new URL(location.href); u.searchParams.set("profil", PROFIL); history.replaceState(null, "", u); } catch (e) {}
+  construire(); bilan();
+  el("etat-tout").textContent = "Profil « " + profilDe(PROFIL).nom + " » chargé. Les étapes sont à relancer.";
+}
+// Le metier doit exister dans le referentiel du moteur, sinon l'etape Besoin
+// partirait avec un code que le moteur ne connait pas.
+function recalerMetier(){
+  const m = (REF && REF.metiers) || [];
+  if (m.length && !m.some(function(x){ return x.code === V.metier; })) V.metier = m[0].code;
+}
+
 function construire(){
+  recalerMetier(); dessinProfils();
   let fr = "", h = "";
   ETAPES.forEach(function(e, i){
     fr += '<li id="pt-' + e.id + '"><a href="#e-' + e.id + '"><span class="pt">' + (i+1) + '</span><span class="nom">' + esc(e.nom) + '</span></a></li>';
@@ -459,7 +575,7 @@ document.addEventListener("DOMContentLoaded", function(){
     m.textContent = (r && r.error) ? "Envoi refusé : " + r.error.message : "Lien envoyé à " + a + ". Ouvrez-le sur cet appareil.";
   };
   el("btn-tout").onclick = toutDerouler;
-  el("btn-raz").onclick = function(){ V = exemple(); Object.keys(ETAT).forEach(function(k){ delete ETAT[k]; }); construire(); bilan(); el("etat-tout").textContent = "Valeurs d'exemple remises."; };
+  el("btn-raz").onclick = function(){ V = exemple(); Object.keys(ETAT).forEach(function(k){ delete ETAT[k]; }); construire(); bilan(); el("etat-tout").textContent = "Valeurs du profil « " + profilDe(PROFIL).nom + " » remises."; };
   el("btn-sortir").onclick = sortir; el("btn-sortir2").onclick = sortir;
   demarrer();
   sb.auth.onAuthStateChange(function(ev){ if (ev === "SIGNED_IN") demarrer(); });
