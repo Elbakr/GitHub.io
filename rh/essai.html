@@ -157,6 +157,7 @@ function eur(v){ if (v == null || v === "" || isNaN(Number(v))) return "—";
 function dateFr(d){ if (!d) return "—"; const p = String(d).slice(0,10).split("-"); return p.length === 3 ? p[2]+"/"+p[1]+"/"+p[0] : d; }
 function iso(d){ return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); }
 function finDuMois(){ const d = new Date(); return iso(new Date(d.getFullYear(), d.getMonth()+1, 0)); }
+function joursDuMois(s){ const p = String(s).slice(0,10).split("-"); return new Date(+p[0], +p[1], 0).getDate(); }
 function dansJours(n){ const d = new Date(); d.setDate(d.getDate()+n); return iso(d); }
 function num(v){ const n = Number(String(v).replace(",", ".")); return isNaN(n) ? null : n; }
 
@@ -210,7 +211,16 @@ const PROFILS = [
         prenom: "Rachid", nom: "Essai", naissance: "1991-09-05", cp: "1000", commune: "Bruxelles",
         tel: "0475678901", courriel: "rachid.essai@exemple.be",
         net: "2600", situation: "isole", csss: "commune_conjoint_avec_revenus", enfants: "1", effectif: "20plus",
-        cp_paritaire: "201", anciennete: "60", motif: "commun_accord" } }
+        cp_paritaire: "201", anciennete: "60", motif: "commun_accord" } },
+ { cle: "un_jour", nom: "Un jour — samedi 11 h → 19 h", jour: true,
+   quoi: "Une seule journée, comme sur une plateforme d'intérim : samedi de 11 h 00 à 19 h 00, 30 minutes de pause non payée, rémunérée à l'heure. Régime étudiant par défaut — c'est celui que le moteur calcule sans réserve sur une journée.",
+   v: { metier: "vente", contrat: "etudiant", temps: "partiel",
+        prenom: "Imane", nom: "Essai", naissance: "2005-04-18", cp: "1030", commune: "Schaerbeek",
+        tel: "0476789012", courriel: "imane.essai@exemple.be",
+        net: "", situation: "isole", csss: "individuelle", enfants: "0", effectif: "1a9",
+        cp_paritaire: "201", anciennete: "0", motif: "fin_cdd",
+        heure_debut: "11:00", heure_fin: "19:00", pause: "30", taux: "15",
+        heures_temps_plein: "38" } }
 ];
 function profilDe(cle){ return PROFILS.find(function(p){ return p.cle === cle; }) || PROFILS[0]; }
 function profilUrl(){ try { const c = new URLSearchParams(location.search).get("profil");
@@ -218,8 +228,16 @@ function profilUrl(){ try { const c = new URLSearchParams(location.search).get("
 let PROFIL = profilUrl();
 // Les valeurs qui dependent du jour (debut, mois de paie) et celles que le moteur
 // calcule (brut) ne sont pas dans le profil : elles sont recalculees a chaque remise a zero.
-function exemple(cle){ return Object.assign({}, profilDe(cle || PROFIL).v,
-  { debut: dansJours(7), date_paie: finDuMois(), brut: "" }); }
+function prochainSamedi(){ const d = new Date(); d.setDate(d.getDate() + (((6 - d.getDay()) + 7) % 7 || 7)); return iso(d); }
+function exemple(cle){
+  const p = profilDe(cle || PROFIL), v = Object.assign({}, p.v, { brut: "" });
+  // Une mission d'un jour tombe le prochain samedi et se paie sur son propre mois.
+  if (p.jour) { v.debut = prochainSamedi(); v.date_paie = v.debut;
+    // Un jour sur les jours du mois : c'est cette part qui commande le bonus a l'emploi.
+    v.couverture = String(Math.round(100 / joursDuMois(v.debut) * 100) / 100); }
+  else { v.debut = dansJours(7); v.date_paie = finDuMois(); }
+  return v;
+}
 let V = exemple();
 let REF = null;              // référentiel (métiers, contrats)
 const ETAT = {};             // verdict par étape
@@ -235,13 +253,15 @@ const ETAPES = [
    aide: "Vous ouvrez un poste : métier, type de contrat, temps de travail. Le moteur affiche les tâches réelles du métier.",
    champs: function(){ return sel("metier","Métier", (REF && REF.metiers || []).map(function(m){ return [m.code, m.libelle]; })) +
        sel("contrat","Type de contrat", Object.keys(CONTRATS).map(function(k){ return [k, CONTRATS[k]]; })) +
-       sel("temps","Temps de travail", [["plein","Temps plein"],["partiel","Temps partiel"]]); },
+       sel("temps","Temps de travail", [["plein","Temps plein"],["partiel","Temps partiel"]]) +
+       (estJour() ? champsJour() : ""); },
    lancer: async function(){
      const j = await moteur("taches", { metiers: [V.metier] });
      if (!j.ok) return echec(j);
      const t = (j.resultat && j.resultat.taches) || [];
      const lib = libMetier(V.metier);
-     let h = '<p>Poste : <b>' + esc(lib) + '</b>, ' + esc(CONTRATS[V.contrat]) + ', temps ' + esc(V.temps) + '.</p>';
+     let h = '<p>Poste : <b>' + esc(lib) + '</b>, ' + esc(CONTRATS[V.contrat]) + ', temps ' + esc(V.temps) + '.</p>' +
+       (estJour() ? noteJour() : '');
      h += '<h3>' + t.length + ' tâches que le candidat verra avant de postuler</h3><ul class="liste">';
      t.forEach(function(x){ h += '<li>' + esc(x.libelle) + (x.precision ? ' <span class="doux">— ' + esc(x.precision) + '</span>' : '') + '</li>'; });
      h += '</ul><p class="doux petit">' + esc(j.resultat.regle || "") + '</p>';
@@ -271,12 +291,28 @@ const ETAPES = [
    } },
  { id: "contrat", nom: "Contrat", titre: "Le contrat : quel brut pour quel net, et ce qu'il coûte",
    aide: "Vous dites le net que vous voulez verser. Le moteur trouve le brut nécessaire et le coût complet pour l'employeur.",
-   champs: function(){ return inp("net","Net mensuel voulu (€)","text","decimal") +
+   champs: function(){ return (estJour() ? "" : inp("net","Net mensuel voulu (€)","text","decimal")) +
        sel("situation","Situation fiscale",[["isole","Isolé, ou conjoint avec revenus"],["marie_conjoint_sans_revenus","Marié, conjoint sans revenus"]]) +
        sel("csss","Imposition (cotisation spéciale)",[["individuelle","Individuelle"],["commune_conjoint_avec_revenus","Commune, conjoint avec revenus"],["commune_conjoint_sans_revenus","Commune, conjoint sans revenus"]]) +
        inp("enfants","Enfants à charge","number","numeric") +
        sel("effectif","Taille de l'entreprise",[["1a9","1 à 9 travailleurs"],["10a19","10 à 19 travailleurs"],["20plus","20 travailleurs et plus"]]); },
    lancer: async function(){
+     // Mission d'un jour : le brut vient du taux horaire et des heures, pas d'un net voulu.
+     if (estJour()) {
+       const b = brutDuJour();
+       if (!b) return { niveau: "ko", texte: "Indiquez un taux horaire et des heures de début et de fin à l'étape 1.", html: "" };
+       const jj = await moteur("paie", Object.assign({ brut: b }, baseCalcul()));
+       if (!jj.ok) return echec(jj);
+       const rr = jj.resultat || {};
+       if (rr.erreur) return { niveau: "ko", texte: rr.erreur, html: choix(rr), brut: jj };
+       const tt = rr.travailleur || {}, ee = rr.employeur || {};
+       V.brut = String(b); majChamp("brut");
+       const hh = noteJour() + noteRegime() + '<div class="tuiles">' + tl(eur(b), "brut de la journée") +
+         tl(eur(tt.net_a_payer), "net au travailleur") + tl(eur(ee.cout_du_mois), "coût employeur") + '</div>' +
+         limiteJour(rr) + lignes(rr.lignes) + reserves(rr.reserves);
+       return { niveau: "ok", texte: heuresPayees() + " h payées à " + eur(num(V.taux)) + "/h : " + eur(b) + " brut, " +
+         eur(tt.net_a_payer) + " net au travailleur, " + eur(ee.cout_du_mois) + " pour l'employeur.", html: hh, brut: jj };
+     }
      const j = await moteur("brut_pour_net", Object.assign({ net: num(V.net) }, baseCalcul()));
      if (!j.ok) return echec(j);
      const r = j.resultat || {};
@@ -294,14 +330,21 @@ const ETAPES = [
      const type = DIMONA_TYPE[V.contrat] || "OTH";
      const p = { type_declaration: "IN", type_travailleur: type, date_debut: V.debut, commission_paritaire: V.cp_paritaire,
        travailleur_nom: (V.prenom + " " + V.nom).trim() };
-     if (V.contrat === "etudiant" || V.contrat === "cdd" || V.contrat === "interim") p.date_fin = finDeContrat();
-     if (type === "STU") p.heures_planifiees = 80;
+     // Une mission d'un jour commence et finit le meme jour : un seul trimestre, une seule Dimona.
+     if (estJour()) p.date_fin = V.debut;
+     else if (V.contrat === "etudiant" || V.contrat === "cdd" || V.contrat === "interim") p.date_fin = finDeContrat();
+     // Le moteur veut des heures planifiees ENTIERES : 7,5 h le fait echouer. On arrondit
+     // vers le haut, le sens prudent pour le contingent etudiant.
+     if (type === "STU") p.heures_planifiees = estJour() ? Math.ceil(heuresPayees()) : 80;
      const j = await moteur("dimona", p);
      if (!j.ok) return echec(j);
      const r = j.resultat || {};
      let h = '<p>Type déclaré : <b>' + esc(type) + '</b> · échéance : <b>' + dateFr(r.echeance && r.echeance.echeance) + '</b></p>' +
-       (p.date_fin ? '<p class="doux petit">Période déclarée : du ' + dateFr(V.debut) + ' au ' + dateFr(p.date_fin) +
-         ', bornée au dernier jour du trimestre. Une occupation plus longue demande une Dimona IN par trimestre.</p>' : '') +
+       (estJour() ? '<p class="doux petit">Journée déclarée : le ' + dateFr(V.debut) + ', ' + heuresPayees() +
+           ' h payées' + (type === "STU" ? ', ' + Math.ceil(heuresPayees()) + ' h déclarées et imputées sur le contingent étudiant (arrondi vers le haut)' : '') +
+           '. Début et fin le même jour : une seule Dimona.</p>'
+        : p.date_fin ? '<p class="doux petit">Période déclarée : du ' + dateFr(V.debut) + ' au ' + dateFr(p.date_fin) +
+           ', bornée au dernier jour du trimestre. Une occupation plus longue demande une Dimona IN par trimestre.</p>' : '') +
        '<p class="doux petit">' + esc(r.echeance && r.echeance.regle) + '</p>';
      (r.anomalies || []).forEach(function(a){ h += '<p><span class="puce p-ko">bloquant</span>' + esc(a.message) + '</p>'; });
      (r.avertissements || []).forEach(function(a){ h += '<p><span class="puce p-att">attention</span>' + esc(a.message) + '</p>'; });
@@ -316,7 +359,8 @@ const ETAPES = [
    } },
  { id: "paie", nom: "Paie", titre: "La paie du mois",
    aide: "Le brut du contrat passe par le calcul complet : ONSS, bonus à l'emploi, précompte, cotisation spéciale, coût employeur.",
-   champs: function(){ return inp("brut","Brut mensuel (€)","text","decimal") + inp("date_paie","Mois de paie (dernier jour)","date"); },
+   champs: function(){ return inp("brut", estJour() ? "Brut de la journée (€)" : "Brut mensuel (€)","text","decimal") +
+       inp("date_paie", estJour() ? "Jour payé" : "Mois de paie (dernier jour)","date"); },
    lancer: async function(){
      if (!(await assurerBrut())) return { niveau: "ko", texte: "Pas de brut : l'étape Contrat n'a pas abouti pour ce profil.", html: "" };
      const j = await moteur("paie", Object.assign({ brut: num(V.brut) }, baseCalcul()));
@@ -324,11 +368,13 @@ const ETAPES = [
      const r = j.resultat || {};
      if (r.erreur) return { niveau: "ko", texte: r.erreur, html: choix(r), brut: j };
      const t = r.travailleur || {}, e = r.employeur || {};
-     const h = noteRegime() + '<div class="tuiles">' + tl(eur(t.brut), "brut") + tl(eur(t.onss_du), "ONSS travailleur") +
+     const h = (estJour() ? noteJour() : '') + noteRegime() + '<div class="tuiles">' + tl(eur(t.brut), estJour() ? "brut de la journée" : "brut") +
+       tl(eur(t.onss_du), "ONSS travailleur") +
        tl(eur(t.precompte_professionnel), "précompte") + tl(eur(t.net_a_payer), "net à payer") +
-       tl(eur(e.onss_patronal), "ONSS patronal") + tl(eur(e.cout_du_mois), "coût employeur") + '</div>' +
-       lignes(r.lignes) + reserves(r.reserves);
-     return { niveau: "ok", texte: "Net à payer : " + eur(t.net_a_payer) + " pour " + eur(t.brut) + " brut.", html: h, brut: j };
+       tl(eur(e.onss_patronal), "ONSS patronal") + tl(eur(e.cout_du_mois), estJour() ? "coût employeur" : "coût employeur") + '</div>' +
+       limiteJour(r) + lignes(r.lignes) + reserves(r.reserves);
+     return { niveau: "ok", texte: "Net à payer : " + eur(t.net_a_payer) + " pour " + eur(t.brut) + " brut" +
+       (estJour() ? " (" + heuresPayees() + " h)" : "") + ".", html: h, brut: j };
    } },
  { id: "fiche", nom: "Fiche", titre: "La fiche de paie du travailleur",
    aide: "Le document remis au travailleur, avec le contrôle des mentions obligatoires (arrêté royal du 27 septembre 1966).",
@@ -359,6 +405,27 @@ const ETAPES = [
        sel("motif","Motif de départ", Object.keys(MOTIFS).map(function(k){ return [k, MOTIFS[k]]; })); },
    lancer: async function(){
      if (!(await assurerBrut())) return { niveau: "ko", texte: "Pas de brut : l'étape Contrat n'a pas abouti pour ce profil.", html: "" };
+     // Mission d'un jour : rien a rompre, le contrat s'eteint avec la journee.
+     // On ne compare donc pas les modes de rupture, on regarde ce qui reste du.
+     if (estJour()) {
+       const bj = num(V.brut);
+       const js = await moteur("solde", Object.assign({ brut: bj, brut_exercice: bj, brut_annuel_normal: bj,
+         anciennete_mois: 0, motif_depart: "fin_cdd", mois_prestes_annee: 1, mois_prestes_prime_annuelle: 1 }, baseCalcul()));
+       if (!js.ok) return echec(js);
+       const sj = js.resultat || {};
+       let hj = '<p>Le contrat s\'éteint avec la journée du <b>' + dateFr(V.debut) + '</b> : pas de préavis, ' +
+         'pas d\'indemnité de rupture, rien à notifier. ' + esc(REGIME_NOM[regimeCourant()]) + '.</p>';
+       if (sj.erreur) hj += '<p><span class="puce p-att">solde</span>' + esc(sj.erreur) + '</p>';
+       else if (sj.net_au_travailleur == null) hj += '<p><span class="puce p-att">régime ' + esc(REGIME_NOM[regimeCourant()]) +
+         '</span>' + esc(sj.motif || "Le moteur ne chiffre pas de solde pour ce régime.") + '</p>';
+       else { hj += '<table><tbody>';
+         (sj.lignes || []).forEach(function(x){ hj += '<tr><td>' + esc(x.poste) + (x.du === false ? ' <span class="doux">(pas dû)</span>' : '') + '</td><td class="m">' + eur(x.brut) + '</td></tr>'; });
+         hj += '<tr class="total"><td>Net au travailleur</td><td class="m">' + eur(sj.net_au_travailleur) + '</td></tr></tbody></table>'; }
+       hj += reserves(sj.reserves);
+       return { niveau: "ok", texte: "Mission d'un jour : le contrat se termine le " + dateFr(V.debut) +
+         ", sans préavis ni indemnité." + (sj.net_au_travailleur != null ? " Reste dû : " + eur(sj.net_au_travailleur) + " net." : ""),
+         html: hj, brut: js };
+     }
      const b = num(V.brut), a = num(V.anciennete);
      const j1 = await moteur("ruptures", { brut: b, anciennete_mois: a });
      const j2 = await moteur("solde", Object.assign({ brut: b, brut_exercice: Math.round(b * 12 * 100) / 100,
@@ -391,8 +458,58 @@ const ETAPES = [
 // ---------- aides de rendu ----------
 function libMetier(c){ const m = (REF && REF.metiers || []).find(function(x){ return x.code === c; }); return m ? m.libelle : c; }
 function regimeCourant(){ return REGIME[V.contrat] || "employe"; }
-function baseCalcul(){ return { date: V.date_paie, regime: regimeCourant(), situation_fiscale: V.situation, situation_csss: V.csss,
-  enfants_a_charge: num(V.enfants) || 0, effectif: V.effectif }; }
+// ---------- mission d'un jour ----------
+function estJour(){ return !!profilDe(PROFIL).jour; }
+function minutesDe(s){ const p = String(s || "").split(":"); return (+p[0] || 0) * 60 + (+p[1] || 0); }
+function heuresPayees(){
+  let m = minutesDe(V.heure_fin) - minutesDe(V.heure_debut);
+  if (m < 0) m += 1440;                       // une mission qui finit apres minuit
+  m -= (num(V.pause) || 0);
+  return Math.max(0, Math.round(m / 60 * 100) / 100);
+}
+function brutDuJour(){ const t = num(V.taux), h = heuresPayees(); return (t && h) ? Math.round(t * h * 100) / 100 : null; }
+function champsJour(){
+  return inp("debut","Jour de la mission","date") +
+    inp("heure_debut","Heure de début","time") + inp("heure_fin","Heure de fin","time") +
+    inp("pause","Pause non payée (minutes)","number","numeric") +
+    inp("taux","Taux horaire brut (€/h) — à vérifier au barème de la commission paritaire","text","decimal") +
+    inp("heures_temps_plein","Heures par semaine d'un temps plein dans l'entreprise","number","numeric") +
+    inp("couverture","Couverture du mois en % — 1 jour sur " + joursDuMois(V.debut) + " (régime employé seulement : commande le bonus à l'emploi)","text","decimal");
+}
+function noteJour(){
+  let t = '<p class="doux petit">Journ&eacute;e du ' + dateFr(V.debut) + ', de ' + esc(V.heure_debut) + ' &agrave; ' +
+    esc(V.heure_fin) + ', ' + esc(num(V.pause) || 0) + ' min de pause non pay&eacute;e : <b>' + heuresPayees() +
+    ' h pay&eacute;es</b> &agrave; ' + eur(num(V.taux)) + '/h.</p>';
+  if (regimeCourant() === "employe") t += '<p class="doux petit">Couverture du mois : <b>' + esc(V.couverture) +
+    ' %</b> (1 jour sur ' + joursDuMois(V.debut) + '). C\'est elle qui commande le bonus &agrave; l\'emploi : ' +
+    'd&eacute;clarer le mois couvert &agrave; 100 % donnerait le bonus d\'un salaire plein et un net trop haut.</p>';
+  return t;
+}
+// Le moteur signale lui-meme sa limite sur un mois d'entree ou de sortie en regime
+// employe. Une mission d'un jour est les deux a la fois : on ne presente pas son net
+// comme sur. Pour l'etudiant et le flexi, le moteur ne pose pas cette reserve.
+function limiteJour(r){
+  if (!estJour() || regimeCourant() !== "employe") return "";
+  if (!(r.reserves || []).some(function(x){ return String(x).indexOf("bonus_emploi_mois_partiel") >= 0; })) return "";
+  return '<div class="carte rge"><p><b>Le moteur ne garantit pas ce net.</b> Une mission d\'un jour est ' +
+    'un mois d\'entr&eacute;e et un mois de sortie &agrave; la fois, et le moteur signale sa limite sur ces mois ' +
+    'en r&eacute;gime employ&eacute; : la cotisation personnelle y sort trop basse, donc le net trop haut. ' +
+    'Pour une journ&eacute;e, le r&eacute;gime &eacute;tudiant et le flexi-job sont calcul&eacute;s sans cette r&eacute;serve ' +
+    '&mdash; changez le type de contrat &agrave; l\'&eacute;tape 1 pour les voir.</p></div>';
+}
+// En mode journee, le moteur recoit les heures, le jour et la part du mois couverte :
+// sans elles il calculerait un mois entier a partir du brut d'une journee.
+function extrasJour(){
+  if (!estJour()) return {};
+  const h = heuresPayees(), e = { heures: h, jours: 1, mois_partiel: true,
+    heures_semaine: h, heures_temps_plein: num(V.heures_temps_plein) || 38 };
+  if (num(V.taux)) e.taux_horaire = num(V.taux);
+  if (regimeCourant() === "employe" && num(V.couverture) != null) e.couverture_du_mois = num(V.couverture);
+  return e;
+}
+function baseCalcul(){ return Object.assign({ date: V.date_paie, regime: regimeCourant(),
+  situation_fiscale: V.situation, situation_csss: V.csss,
+  enfants_a_charge: num(V.enfants) || 0, effectif: V.effectif }, extrasJour()); }
 function noteRegime(){ return '<p class="doux petit">R&eacute;gime appliqu&eacute; : <b>' + esc(REGIME_NOM[regimeCourant()]) +
   '</b>, d&eacute;duit du type de contrat (' + esc(CONTRATS[V.contrat] || V.contrat) + ').</p>'; }
 // Les etapes Paie, Fiche et Fin ont besoin d'un brut. Plutot que de s'arreter,
